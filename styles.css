@@ -1,0 +1,205 @@
+/* fonts */
+@font-face {
+  font-family: 'alibaba';
+  font-style: normal;
+  font-weight: bold;
+  font-display: swap;
+  src: url('/fonts/Alibaba-Bold.ttf') format('truetype');
+}
+
+@font-face {
+  font-family: 'alibaba';
+  font-style: normal;
+  font-weight: normal;
+  font-display: swap;
+  src: url('/fonts/Alibaba-Light.ttf') format('truetype');
+}
+
+@font-face {
+  font-family: 'alibaba';
+  font-style: normal;
+  font-weight: normal;
+  font-display: swap;
+  src: url('/fonts/Alibaba-Regular.ttf') format('truetype');
+}
+
+@font-face {
+  font-family: 'alibaba';
+  font-style: normal;
+  font-weight: 900;
+  font-display: swap;
+  src: url('/fonts/Alibaba-Black.ttf') format('truetype');
+}
+* {
+  padding: 0;
+  margin: 0;
+  box-sizing: border-box;
+  font-family: alibaba;
+  -moz-font-feature-settings: 'ss01';
+  -webkit-font-feature-settings: 'ss01';
+  font-feature-settings: 'ss01';
+  line-height: normal;
+}
+main {
+  height: 100dvh;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  background: #2c3333;
+}
+.game {
+  width: 50%;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  max-width: 600px;
+  padding: 20px;
+  border-radius: 10px;
+  transition: background-color 0.3s ease;
+}
+
+.game.correct {
+  background-color: rgba(31, 171, 137, 0.3);
+}
+
+.game.incorrect {
+  background-color: rgba(255, 46, 99, 0.3);
+}
+
+/* === game result === */
+.game-result {
+  color: #ffffff;
+  font-size: 30px;
+  text-align: center;
+}
+.score-text {
+  opacity: 0.5;
+}
+/* === game colors === */
+.game-colors {
+  margin: 70px 0;
+  display: flex;
+}
+.color-button {
+  position: relative;
+  z-index: 1;
+}
+.color {
+  width: 70px;
+  height: 70px;
+  border-radius: 100%;
+  border: 5px solid #c9d6df;
+  margin: 0 10px;
+  cursor: pointer;
+  opacity: 0.5;
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+.color.active {
+  opacity: 1;
+  transform: scale(1.1);
+}
+.color:disabled {
+  cursor: not-allowed;
+}
+.red {
+  background-color: #ff2e63;
+}
+.purple {
+  background-color: #645cbb;
+}
+.green {
+  background-color: #1fab89;
+}
+.blue {
+  background-color: #205295;
+}
+.orange {
+  background-color: #f2994a;
+}
+/* === game emojis */
+.emoji {
+  position: absolute;
+  top: 0px;
+  right: 50%;
+  transform: translate(50%, 0px);
+  font-size: 25px;
+  z-index: -1;
+  opacity: 0;
+  visibility: hidden;
+  transition: all 0.2s ease;
+}
+.emoji.active {
+  top: -35px;
+  opacity: 1;
+  visibility: visible;
+}
+/* === game buttons === */
+.game-buttons {
+  display: flex;
+  align-items: center;
+}
+.game-buttons button {
+  width: 100px;
+  height: 50px;
+  border-radius: 5px;
+  border: none;
+  color: #2c3333;
+  font-size: 20px;
+  cursor: pointer;
+  margin: 10px;
+  transition: background-color 0.2s ease, transform 0.1s ease;
+}
+
+.game-buttons button:hover:not(:disabled) {
+  transform: translateY(-2px);
+}
+
+.game-buttons button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* === difficulty selector === */
+.difficulty-selector {
+  margin-bottom: 15px;
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+}
+
+.difficulty-selector label {
+  margin-right: 10px;
+}
+
+.difficulty {
+  padding: 5px 10px;
+  border-radius: 5px;
+  border: none;
+  background-color: #ffffff;
+  height: 50px;
+  cursor: pointer;
+}
+
+.difficulty:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.game-buttons label {
+  color: #ffffff;
+  opacity: 0.5;
+  margin-right: 10px;
+}
+
+@media (max-width: 768px) {
+  .game {
+    width: 100%;
+  }
+
+  .color {
+    width: 50px;
+    height: 50px;
+    margin: 0 5px;
+  }
+}

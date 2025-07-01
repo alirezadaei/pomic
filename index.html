@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="stylesheet" href="./styles.css" />
+    <title>color game</title>
+  </head>
+  <body>
+    <main>
+      <div class="game">
+        <div class="game-result">
+          <span class="score-text">score:</span>
+          <span class="score-number">0</span>
+        </div>
+        <div class="game-colors">
+          <div class="color-button">
+            <button class="color red" data-color="red"></button>
+            <span class="emoji" data-emoji-color="red"></span>
+          </div>
+          <div class="color-button">
+            <button class="color purple" data-color="purple"></button>
+            <span class="emoji" data-emoji-color="purple"></span>
+          </div>
+          <div class="color-button">
+            <button class="color green" data-color="green"></button>
+            <span class="emoji" data-emoji-color="green"></span>
+          </div>
+          <div class="color-button">
+            <button class="color blue" data-color="blue"></button>
+            <span class="emoji" data-emoji-color="blue"></span>
+          </div>
+          <div class="color-button">
+            <button class="color orange" data-color="orange"></button>
+            <span class="emoji" data-emoji-color="orange"></span>
+          </div>
+        </div>
+        <div class="game-buttons">
+          <button class="start">start</button>
+          <button class="reset" disabled="true">reset</button>
+          <div>
+            <label>Difficulty: </label>
+            <select class="difficulty">
+              <option value="easy">Easy</option>
+              <option value="medium">Medium</option>
+              <option value="hard">Hard</option>
+            </select>
+          </div>
+        </div>
+      </div>
+    </main>
+    <script type="module" src="./script.js"></script>
+  </body>
+</html>
