@@ -5,22 +5,131 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
     <link rel="stylesheet" href="./styles.css" />
-    <title>pomic</title>
+    <title>pomic — Color Memory &amp; Emoji Chaos</title>
   </head>
   <body>
     <main>
+      <div class="ambient-glow" aria-hidden="true"></div>
       <div class="confetti-layer" aria-hidden="true"></div>
+
       <div class="game">
-        <header class="brand-header">
-          <img
-            src="./favicon.svg"
-            alt="pomic logo"
-            class="brand-logo"
-            width="42"
-            height="42"
-          />
-          <h1 class="brand-title">pomic</h1>
+        <header class="top-bar">
+          <div class="brand-header">
+            <img
+              src="./favicon.svg"
+              alt="pomic mascot"
+              class="brand-logo"
+              width="44"
+              height="44"
+            />
+            <div class="brand-copy">
+              <h1 class="brand-title">pomic</h1>
+              <span class="brand-badge">memory arcade</span>
+            </div>
+          </div>
+
+          <div class="toolbar" role="group" aria-label="Game preferences and help">
+            <button
+              id="shapes-toggle"
+              class="icon-btn"
+              type="button"
+              aria-pressed="false"
+              aria-label="Toggle colorblind shape symbols"
+            >
+              <svg aria-hidden="true" viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <polygon points="12 3 19 10 12 17 5 10 12 3" />
+                <circle cx="17.5" cy="17.5" r="3.5" />
+              </svg>
+            </button>
+
+            <button
+              id="sound-toggle"
+              class="icon-btn"
+              type="button"
+              aria-pressed="true"
+              aria-label="Sound on (press M to mute)"
+            >
+              <svg class="icon-sound-on" aria-hidden="true" viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+                <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+                <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
+              </svg>
+              <svg class="icon-sound-off" aria-hidden="true" viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+                <line x1="22" y1="9" x2="16" y2="15" />
+                <line x1="16" y1="9" x2="22" y2="15" />
+              </svg>
+            </button>
+
+            <button
+              id="help-button"
+              class="icon-btn"
+              type="button"
+              aria-label="How to play"
+            >
+              <span aria-hidden="true" class="help-glyph">?</span>
+            </button>
+          </div>
         </header>
+
+        <div class="mode-switcher" role="group" aria-label="Game mode">
+          <button
+            type="button"
+            class="mode-btn active"
+            data-mode="arcade"
+            aria-pressed="true"
+          >
+            Arcade
+          </button>
+          <button
+            type="button"
+            class="mode-btn"
+            data-mode="endless"
+            aria-pressed="false"
+          >
+            Endless
+          </button>
+          <button
+            type="button"
+            class="mode-btn"
+            data-mode="zen"
+            aria-pressed="false"
+          >
+            Zen
+          </button>
+        </div>
+
+        <div
+          class="difficulty-group"
+          role="group"
+          aria-label="Zen difficulty"
+          hidden
+        >
+          <button
+            type="button"
+            class="diff-btn active"
+            data-difficulty="easy"
+            aria-pressed="true"
+          >
+            Easy · 3
+          </button>
+          <button
+            type="button"
+            class="diff-btn"
+            data-difficulty="medium"
+            aria-pressed="false"
+          >
+            Medium · 5
+          </button>
+          <button
+            type="button"
+            class="diff-btn"
+            data-difficulty="hard"
+            aria-pressed="false"
+          >
+            Hard · 7
+          </button>
+        </div>
 
         <div class="game-stats">
           <div class="stat-pill score-pill">
@@ -28,73 +137,115 @@
             <span class="score-number">0</span>
             <span class="score-delta" aria-hidden="true"></span>
           </div>
+
           <div class="stat-pill">
             <span class="stat-label">best</span>
             <span class="best-number">0</span>
           </div>
-          <div class="stat-pill streak-pill" hidden>
-            <span class="streak-text">🔥 0</span>
+
+          <div class="stat-pill level-pill">
+            <span class="level-text">LVL 1</span>
           </div>
+
+          <div class="stat-pill streak-pill" hidden>
+            <span class="streak-text">🔥 2</span>
+          </div>
+
+          <div
+            class="lives-bar"
+            role="img"
+            aria-label="3 of 3 lives remaining"
+          ></div>
         </div>
 
-        <p class="game-status" aria-live="polite">Ready to play? 👀</p>
+        <p class="game-status" aria-live="polite">
+          3 lives, rising levels, speed &amp; streak multipliers!
+        </p>
+
+        <div class="timer-track" aria-hidden="true">
+          <div class="timer-fill"></div>
+        </div>
 
         <div class="game-colors">
           <div class="color-button">
             <button
               class="color red"
+              type="button"
               data-color="red"
               aria-label="Red (Key 1)"
               disabled
-            ></button>
+            >
+              <span class="color-shape" aria-hidden="true">●</span>
+              <span class="color-key" aria-hidden="true">1</span>
+            </button>
             <span class="emoji" data-emoji-color="red" aria-hidden="true"></span>
           </div>
+
           <div class="color-button">
             <button
               class="color purple"
+              type="button"
               data-color="purple"
               aria-label="Purple (Key 2)"
               disabled
-            ></button>
+            >
+              <span class="color-shape" aria-hidden="true">◆</span>
+              <span class="color-key" aria-hidden="true">2</span>
+            </button>
             <span
               class="emoji"
               data-emoji-color="purple"
               aria-hidden="true"
             ></span>
           </div>
+
           <div class="color-button">
             <button
               class="color green"
+              type="button"
               data-color="green"
               aria-label="Green (Key 3)"
               disabled
-            ></button>
+            >
+              <span class="color-shape" aria-hidden="true">▲</span>
+              <span class="color-key" aria-hidden="true">3</span>
+            </button>
             <span
               class="emoji"
               data-emoji-color="green"
               aria-hidden="true"
             ></span>
           </div>
+
           <div class="color-button">
             <button
               class="color blue"
+              type="button"
               data-color="blue"
               aria-label="Blue (Key 4)"
               disabled
-            ></button>
+            >
+              <span class="color-shape" aria-hidden="true">■</span>
+              <span class="color-key" aria-hidden="true">4</span>
+            </button>
             <span
               class="emoji"
               data-emoji-color="blue"
               aria-hidden="true"
             ></span>
           </div>
+
           <div class="color-button">
             <button
               class="color orange"
+              type="button"
               data-color="orange"
               aria-label="Orange (Key 5)"
               disabled
-            ></button>
+            >
+              <span class="color-shape" aria-hidden="true">★</span>
+              <span class="color-key" aria-hidden="true">5</span>
+            </button>
             <span
               class="emoji"
               data-emoji-color="orange"
@@ -103,22 +254,140 @@
           </div>
         </div>
 
-        <div class="progress-dots" aria-label="Sequence progress"></div>
+        <div class="progress-row">
+          <div class="progress-dots" aria-label="Sequence progress"></div>
+          <button
+            type="button"
+            class="peek-btn"
+            aria-label="Replay current color sequence (Key P)"
+            disabled
+          >
+            <span aria-hidden="true">👁️</span>
+            <span>Peek</span>
+            <span class="peek-count">1</span>
+          </button>
+        </div>
 
         <div class="game-buttons">
-          <button class="start" type="button">start</button>
-          <button class="reset" type="button" disabled>reset</button>
-          <div class="difficulty-selector">
-            <label for="difficulty-select">Difficulty:</label>
-            <select id="difficulty-select" class="difficulty">
-              <option value="easy">Easy</option>
-              <option value="medium">Medium</option>
-              <option value="hard">Hard</option>
-            </select>
-          </div>
+          <button class="start" type="button">Start</button>
+          <button class="reset" type="button" disabled>Reset</button>
         </div>
+
+        <p class="shortcut-hint" aria-hidden="true">
+          Keys <kbd>1</kbd>–<kbd>5</kbd> pick colors · <kbd>P</kbd> peek ·
+          <kbd>M</kbd> sound · <kbd>?</kbd> rules
+        </p>
       </div>
     </main>
+
+    <!-- How to Play Modal -->
+    <dialog id="help-dialog" closedby="any" aria-labelledby="help-title">
+      <div class="dialog-body">
+        <div class="dialog-header">
+          <h1 id="help-title">How to Play pomic</h1>
+          <button
+            type="button"
+            class="icon-btn dialog-x"
+            data-close-dialog
+            aria-label="Close how to play"
+          >
+            ✕
+          </button>
+        </div>
+
+        <ol class="rules-list">
+          <li>
+            <strong>Watch the glowing orbs:</strong> Remember the exact order of
+            <em>colors</em> that light up and chime.
+          </li>
+          <li>
+            <strong>Ignore the sneaky emojis:</strong> Emojis pop up over random
+            orbs to trick your eyes — don't fall for them!
+          </li>
+          <li>
+            <strong>Repeat the sequence:</strong> Click the orbs (or press keys
+            <kbd>1</kbd>–<kbd>5</kbd>) in order. Need a refresher? Use
+            <strong>👁️ Peek</strong>!
+          </li>
+        </ol>
+
+        <div class="modes-explainer">
+          <div class="mode-card">
+            <strong>Arcade</strong>
+            <span>3 ❤️ lives, rising speed, combo multipliers &amp; ⚡ speed bonus. Earn extra Peeks &amp; Hearts on hot streaks!</span>
+          </div>
+          <div class="mode-card">
+            <strong>Endless</strong>
+            <span>One continuous chain that grows by +1 color every round while emojis try to break your focus.</span>
+          </div>
+          <div class="mode-card">
+            <strong>Zen</strong>
+            <span>Relaxed practice at Easy, Medium, or Hard with unlimited Peeks and zero game-overs.</span>
+          </div>
+        </div>
+
+        <div class="dialog-actions">
+          <button
+            type="button"
+            class="dialog-primary"
+            data-close-dialog
+            autofocus
+          >
+            Let's Play!
+          </button>
+        </div>
+      </div>
+    </dialog>
+
+    <!-- Game Over Recap Modal -->
+    <dialog
+      id="gameover-dialog"
+      closedby="any"
+      aria-labelledby="gameover-title"
+    >
+      <div class="dialog-body gameover-body">
+        <span id="go-new-best" class="new-best-ribbon" hidden>
+          🏆 New Personal Best!
+        </span>
+        <h1 id="gameover-title">Run Complete!</h1>
+        <p id="gameover-subtitle" class="dialog-subtitle">
+          Out of hearts — awesome run!
+        </p>
+
+        <div class="recap-grid">
+          <div class="recap-tile">
+            <span class="recap-label">Final Score</span>
+            <span id="go-score" class="recap-value accent">0</span>
+          </div>
+          <div class="recap-tile">
+            <span class="recap-label">Best Score</span>
+            <span id="go-best" class="recap-value">0</span>
+          </div>
+          <div class="recap-tile">
+            <span id="go-level-label" class="recap-label">Level Reached</span>
+            <span id="go-level" class="recap-value">1</span>
+          </div>
+          <div class="recap-tile">
+            <span class="recap-label">Best Streak</span>
+            <span id="go-streak" class="recap-value">0</span>
+          </div>
+        </div>
+
+        <div class="dialog-actions">
+          <button type="button" id="play-again-btn" class="dialog-primary" autofocus>
+            Play Again
+          </button>
+          <button
+            type="button"
+            class="dialog-secondary"
+            data-close-dialog
+          >
+            Close
+          </button>
+        </div>
+      </div>
+    </dialog>
+
     <script type="module" src="./script.js"></script>
   </body>
 </html>
