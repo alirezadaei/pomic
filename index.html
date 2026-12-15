@@ -3,44 +3,114 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
     <link rel="stylesheet" href="./styles.css" />
-    <title>color game</title>
+    <title>pomic</title>
   </head>
   <body>
     <main>
+      <div class="confetti-layer" aria-hidden="true"></div>
       <div class="game">
-        <div class="game-result">
-          <span class="score-text">score:</span>
-          <span class="score-number">0</span>
+        <header class="brand-header">
+          <img
+            src="./favicon.svg"
+            alt="pomic logo"
+            class="brand-logo"
+            width="42"
+            height="42"
+          />
+          <h1 class="brand-title">pomic</h1>
+        </header>
+
+        <div class="game-stats">
+          <div class="stat-pill score-pill">
+            <span class="stat-label">score</span>
+            <span class="score-number">0</span>
+            <span class="score-delta" aria-hidden="true"></span>
+          </div>
+          <div class="stat-pill">
+            <span class="stat-label">best</span>
+            <span class="best-number">0</span>
+          </div>
+          <div class="stat-pill streak-pill" hidden>
+            <span class="streak-text">🔥 0</span>
+          </div>
         </div>
+
+        <p class="game-status" aria-live="polite">Ready to play? 👀</p>
+
         <div class="game-colors">
           <div class="color-button">
-            <button class="color red" data-color="red"></button>
-            <span class="emoji" data-emoji-color="red"></span>
+            <button
+              class="color red"
+              data-color="red"
+              aria-label="Red (Key 1)"
+              disabled
+            ></button>
+            <span class="emoji" data-emoji-color="red" aria-hidden="true"></span>
           </div>
           <div class="color-button">
-            <button class="color purple" data-color="purple"></button>
-            <span class="emoji" data-emoji-color="purple"></span>
+            <button
+              class="color purple"
+              data-color="purple"
+              aria-label="Purple (Key 2)"
+              disabled
+            ></button>
+            <span
+              class="emoji"
+              data-emoji-color="purple"
+              aria-hidden="true"
+            ></span>
           </div>
           <div class="color-button">
-            <button class="color green" data-color="green"></button>
-            <span class="emoji" data-emoji-color="green"></span>
+            <button
+              class="color green"
+              data-color="green"
+              aria-label="Green (Key 3)"
+              disabled
+            ></button>
+            <span
+              class="emoji"
+              data-emoji-color="green"
+              aria-hidden="true"
+            ></span>
           </div>
           <div class="color-button">
-            <button class="color blue" data-color="blue"></button>
-            <span class="emoji" data-emoji-color="blue"></span>
+            <button
+              class="color blue"
+              data-color="blue"
+              aria-label="Blue (Key 4)"
+              disabled
+            ></button>
+            <span
+              class="emoji"
+              data-emoji-color="blue"
+              aria-hidden="true"
+            ></span>
           </div>
           <div class="color-button">
-            <button class="color orange" data-color="orange"></button>
-            <span class="emoji" data-emoji-color="orange"></span>
+            <button
+              class="color orange"
+              data-color="orange"
+              aria-label="Orange (Key 5)"
+              disabled
+            ></button>
+            <span
+              class="emoji"
+              data-emoji-color="orange"
+              aria-hidden="true"
+            ></span>
           </div>
         </div>
+
+        <div class="progress-dots" aria-label="Sequence progress"></div>
+
         <div class="game-buttons">
-          <button class="start">start</button>
-          <button class="reset" disabled="true">reset</button>
-          <div>
-            <label>Difficulty: </label>
-            <select class="difficulty">
+          <button class="start" type="button">start</button>
+          <button class="reset" type="button" disabled>reset</button>
+          <div class="difficulty-selector">
+            <label for="difficulty-select">Difficulty:</label>
+            <select id="difficulty-select" class="difficulty">
               <option value="easy">Easy</option>
               <option value="medium">Medium</option>
               <option value="hard">Hard</option>
