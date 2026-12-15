@@ -1,71 +1,61 @@
 import {
+  AVATARS,
   COLOR_META,
   COLORS,
-  DIFFICULTY_SETTINGS,
+  DEFAULT_PLAYER_PRESETS,
   EMOJIS,
-  GAME_MODES,
+  MATCH_FORMATS,
   MISS_QUIPS,
+  PLAYER_ACCENTS,
   STORAGE_KEYS,
   WIN_QUIPS,
-  getArcadeLevelSettings,
-  getEndlessLevelSettings,
+  createSeededRng,
+  generateRoomCode,
+  getRoundDifficulty,
+  normalizeRoomCode,
 } from './config.js';
 import { createSoundEngine } from './audio.js';
+import { createRoomSync } from './room.js';
 import {
-  animateCardCorrect,
-  animateCardIncorrect,
+  animateArenaFeedback,
   animateColorActive,
   animateColorIdle,
   animateEmojiHide,
   animateEmojiShow,
-  animateHeartBreak,
   animateLogoBeat,
-  animateLogoDizzy,
-  animateLogoIntro,
-  animatePillPop,
-  animateProgressDot,
+  animateProgressNode,
   celebrateLogo,
   closeTopLayer,
   launchConfetti,
   pickRandom,
-  setStatusMessage,
   setupDialogEnhancements,
-  showScoreDelta,
+  showFloatingDelta,
+  transitionToScreen,
   triggerRipple,
 } from './animations.js';
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-function loadBestScores() {
-  const defaults = { arcade: 0, endless: 0, zen: 0 };
+function loadSoloBest() {
   try {
+    const v3 = Number.parseInt(localStorage.getItem(STORAGE_KEYS.soloBest), 10);
     const legacy = Number.parseInt(
       localStorage.getItem(STORAGE_KEYS.legacyBest),
       10
     );
-    if (Number.isFinite(legacy) && legacy > 0) {
-      defaults.zen = legacy;
-    }
-    const raw = localStorage.getItem(STORAGE_KEYS.bestByMode);
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      for (const mode of Object.keys(defaults)) {
-        const val = Number.parseInt(parsed?.[mode], 10);
-        if (Number.isFinite(val) && val > defaults[mode]) {
-          defaults[mode] = val;
-        }
-      }
-    }
+    return Math.max(
+      Number.isFinite(v3) ? v3 : 0,
+      Number.isFinite(legacy) ? legacy : 0,
+      0
+    );
   } catch {
-    // Ignore storage errors
+    return 0;
   }
-  return defaults;
 }
 
-function saveBestScores(scores) {
+function saveSoloBest(score) {
   try {
-    localStorage.setItem(STORAGE_KEYS.bestByMode, JSON.stringify(scores));
-    localStorage.setItem(STORAGE_KEYS.legacyBest, String(scores.zen || 0));
+    localStorage.setItem(STORAGE_KEYS.soloBest, String(score));
   } catch {
     // Ignore storage errors
   }
@@ -79,136 +69,188 @@ function loadShapesPref() {
   }
 }
 
-function saveShapesPref(enabled) {
+function saveShapesPref(val) {
   try {
-    localStorage.setItem(STORAGE_KEYS.shapes, String(enabled));
+    localStorage.setItem(STORAGE_KEYS.shapes, String(val));
   } catch {
     // Ignore storage errors
   }
 }
 
-export function createColorGame(elements) {
+function loadSavedRoster() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEYS.savedPlayers);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (Array.isArray(parsed) && parsed.length >= 2 && parsed.length <= 4) {
+      return parsed.map((p, idx) => ({
+        id: `p${idx + 1}`,
+        name:
+          String(p.name || DEFAULT_PLAYER_PRESETS[idx].name)
+            .trim()
+            .slice(0, 14) || DEFAULT_PLAYER_PRESETS[idx].name,
+        avatar: AVATARS.includes(p.avatar)
+          ? p.avatar
+          : DEFAULT_PLAYER_PRESETS[idx].avatar,
+        accent: PLAYER_ACCENTS[idx % PLAYER_ACCENTS.length],
+      }));
+    }
+  } catch {
+    // Ignore storage errors
+  }
+  return null;
+}
+
+function saveRoster(roster) {
+  try {
+    localStorage.setItem(
+      STORAGE_KEYS.savedPlayers,
+      JSON.stringify(roster.map(({ name, avatar }) => ({ name, avatar })))
+    );
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export function createPomicApp(elements) {
   const sound = createSoundEngine();
 
+  const initialRoster = loadSavedRoster() || [
+    {
+      id: 'p1',
+      name: DEFAULT_PLAYER_PRESETS[0].name,
+      avatar: DEFAULT_PLAYER_PRESETS[0].avatar,
+      accent: PLAYER_ACCENTS[0],
+    },
+    {
+      id: 'p2',
+      name: DEFAULT_PLAYER_PRESETS[1].name,
+      avatar: DEFAULT_PLAYER_PRESETS[1].avatar,
+      accent: PLAYER_ACCENTS[1],
+    },
+  ];
+
   const state = {
-    mode: 'arcade',
-    gameDifficulty: 'easy',
-    score: 0,
-    bestScores: loadBestScores(),
-    level: 1,
-    streak: 0,
-    bestRunStreak: 0,
-    lives: GAME_MODES.arcade.initialLives,
-    peeks: GAME_MODES.arcade.initialPeeks,
+    view: 'home', // 'home' | 'lobby' | 'arena' | 'podium'
+    format: 'showdown', // 'showdown' | 'trickster' | 'solo'
+    totalRounds: 3,
+    roomCode: generateRoomCode(),
+    matchNumber: 1,
+    peerCount: 1,
     showShapes: loadShapesPref(),
-    gameStarted: false,
-    isAcceptingInput: false,
-    roundToken: 0,
+    soloBest: loadSoloBest(),
+    beatSoloBest: false,
+
+    // Lobby roster (2-4 players)
+    lobbyPlayers: initialRoster,
+
+    // Active match runtime
+    players: [],
+    activePlayerIdx: 0,
+    round: 1,
+    phase: 'idle', // 'handoff' | 'watch' | 'repeat' | 'sabotage-color' | 'sabotage-trap' | 'feedback'
+    token: 0,
+    currentSequence: [],
+    currentEmojis: [],
+    clickedColors: [],
+    tricksterChain: [],
+    plantedTrap: null, // { color, emoji }
+
     turnStartTime: 0,
     turnDurationMs: 0,
     timerRafId: null,
-    colorsActivated: [],
-    emojisActivated: [],
-    clickedColors: [],
   };
 
-  const colorButtonsMap = {};
-  const emojiElementsMap = {};
-  COLORS.forEach((color) => {
-    colorButtonsMap[color] = document.querySelector(`[data-color="${color}"]`);
-    emojiElementsMap[color] = document.querySelector(
-      `[data-emoji-color="${color}"]`
-    );
+  const padMap = {};
+  const emojiMap = {};
+  COLORS.forEach((c) => {
+    padMap[c] = document.querySelector(`.jewel-pad[data-color="${c}"]`);
+    emojiMap[c] = document.querySelector(`.pad-emoji[data-emoji-color="${c}"]`);
   });
 
-  function getMultiplier() {
-    if (state.mode !== 'arcade') return 1;
-    if (state.streak >= 6) return 4;
-    if (state.streak >= 4) return 3;
-    if (state.streak >= 2) return 2;
-    return 1;
-  }
+  // === Room Code & Multi-Tab Sync ===
+  const roomSync = createRoomSync({
+    onPeerEvent(msg) {
+      state.peerCount = msg.peerCount || 1;
+      renderSyncBadge();
 
-  function getCurrentSettings() {
-    if (state.mode === 'arcade') {
-      return getArcadeLevelSettings(state.level);
-    }
-    if (state.mode === 'endless') {
-      return getEndlessLevelSettings(Math.max(1, state.colorsActivated.length));
-    }
-    return {
-      ...DIFFICULTY_SETTINGS[state.gameDifficulty],
-      turnTimeMs: 0,
-    };
-  }
-
-  function stopTurnTimer() {
-    if (state.timerRafId) {
-      cancelAnimationFrame(state.timerRafId);
-      state.timerRafId = null;
-    }
-    if (elements.timerTrack) {
-      elements.timerTrack.classList.remove('active');
-    }
-    if (elements.timerFill) {
-      elements.timerFill.style.transform = 'scaleX(0)';
-    }
-  }
-
-  function startTurnTimer(token, durationMs) {
-    stopTurnTimer();
-    if (state.mode !== 'arcade' || durationMs <= 0) return;
-
-    state.turnStartTime = performance.now();
-    state.turnDurationMs = durationMs;
-
-    if (elements.timerTrack) {
-      elements.timerTrack.classList.add('active');
-    }
-
-    const tick = (now) => {
-      if (token !== state.roundToken || !state.isAcceptingInput) return;
-      const elapsed = now - state.turnStartTime;
-      const ratio = Math.max(0, 1 - elapsed / durationMs);
-      if (elements.timerFill) {
-        elements.timerFill.style.transform = `scaleX(${ratio.toFixed(4)})`;
+      if (msg.type === 'PEER_HELLO' && state.view === 'lobby') {
+        broadcastLobbyState();
+      } else if (msg.type === 'LOBBY_SYNC' && msg.payload) {
+        applyRemoteLobbyState(msg.payload);
+      } else if (msg.type === 'SCORE_SYNC' && msg.payload) {
+        applyRemoteScoreSync(msg.payload);
       }
-      if (ratio > 0) {
-        state.timerRafId = requestAnimationFrame(tick);
-      } else {
-        state.timerRafId = null;
-      }
-    };
+    },
+  });
 
-    state.timerRafId = requestAnimationFrame(tick);
-  }
+  roomSync.connect(state.roomCode);
 
-  function getSpeedBonus() {
-    if (state.mode !== 'arcade' || state.turnDurationMs <= 0) return 0;
-    const elapsed = performance.now() - state.turnStartTime;
-    const ratio = Math.max(0, 1 - elapsed / state.turnDurationMs);
-    return Math.round(ratio * 8);
-  }
-
-  function setAmbientAccent(colorHex = null) {
-    if (!elements.ambientGlow) return;
-    if (colorHex) {
-      elements.ambientGlow.style.setProperty('--ambient-color', colorHex);
-    } else {
-      elements.ambientGlow.style.removeProperty('--ambient-color');
-    }
-  }
-
-  function setColorButtonsEnabled(enabled) {
-    state.isAcceptingInput = enabled;
-    elements.colorButtons.forEach((btn) => {
-      btn.disabled = !enabled;
+  function broadcastLobbyState() {
+    roomSync.broadcast('LOBBY_SYNC', {
+      format: state.format === 'solo' ? 'showdown' : state.format,
+      totalRounds: state.totalRounds,
+      lobbyPlayers: state.lobbyPlayers,
     });
-    updatePeekButton();
   }
 
+  function applyRemoteLobbyState(payload) {
+    if (state.view !== 'lobby') return;
+    if (payload.format && MATCH_FORMATS[payload.format]) {
+      state.format = payload.format;
+    }
+    if (payload.totalRounds) {
+      state.totalRounds = payload.totalRounds;
+    }
+    if (Array.isArray(payload.lobbyPlayers) && payload.lobbyPlayers.length >= 2) {
+      state.lobbyPlayers = payload.lobbyPlayers.slice(0, 4).map((p, idx) => ({
+        id: `p${idx + 1}`,
+        name: String(p.name || `Player ${idx + 1}`).slice(0, 14),
+        avatar: AVATARS.includes(p.avatar) ? p.avatar : AVATARS[idx],
+        accent: PLAYER_ACCENTS[idx % PLAYER_ACCENTS.length],
+      }));
+      saveRoster(state.lobbyPlayers);
+    }
+    renderLobby();
+  }
+
+  function applyRemoteScoreSync(payload) {
+    if (state.view !== 'arena' || !Array.isArray(payload.scores)) return;
+    payload.scores.forEach((remote, idx) => {
+      if (state.players[idx] && remote.score > state.players[idx].score) {
+        state.players[idx].score = remote.score;
+      }
+    });
+    renderScoreboard();
+  }
+
+  // === View Navigation ===
+  function setView(nextView) {
+    state.token++;
+    stopTurnTimer();
+    clearPadsVisual();
+
+    const headingMap = {
+      home: elements.homeHeading,
+      lobby: elements.lobbyHeading,
+      arena:
+        state.players.length > 1 ? elements.turnReadyBtn : elements.arenaHeading,
+      podium: elements.podiumHeading,
+    };
+
+    transitionToScreen(() => {
+      state.view = nextView;
+      Object.entries(elements.views).forEach(([key, section]) => {
+        if (section) section.hidden = key !== nextView;
+      });
+
+      if (nextView === 'home') renderHome();
+      if (nextView === 'lobby') renderLobby();
+    }, headingMap[nextView]);
+  }
+
+  // === Global Header Preferences ===
   function updateSoundUI() {
-    if (!elements.soundToggle) return;
     const muted = sound.isMuted();
     elements.soundToggle.setAttribute('aria-pressed', String(!muted));
     elements.soundToggle.setAttribute(
@@ -219,747 +261,1209 @@ export function createColorGame(elements) {
   }
 
   function updateShapesUI() {
-    elements.gameCard.classList.toggle('show-shapes', state.showShapes);
-    if (elements.shapesToggle) {
-      elements.shapesToggle.setAttribute(
-        'aria-pressed',
-        String(state.showShapes)
-      );
-    }
+    document.body.classList.toggle('show-shapes', state.showShapes);
+    elements.shapesToggle.setAttribute('aria-pressed', String(state.showShapes));
   }
 
-  function updateModeUI() {
-    elements.modeButtons.forEach((btn) => {
-      const isSelected = btn.dataset.mode === state.mode;
-      btn.classList.toggle('active', isSelected);
-      btn.setAttribute('aria-pressed', String(isSelected));
-    });
-
-    if (elements.difficultyGroup) {
-      elements.difficultyGroup.hidden = state.mode !== 'zen';
-    }
-    if (elements.livesBar) {
-      elements.livesBar.hidden = state.mode !== 'arcade';
-    }
-    if (elements.timerTrack) {
-      elements.timerTrack.hidden = state.mode !== 'arcade';
-    }
-  }
-
-  function updateDifficultyUI() {
-    elements.difficultyButtons.forEach((btn) => {
-      const isSelected = btn.dataset.difficulty === state.gameDifficulty;
-      btn.classList.toggle('active', isSelected);
-      btn.setAttribute('aria-pressed', String(isSelected));
-    });
-  }
-
-  function renderLives(brokenIndex = -1) {
-    if (!elements.livesBar) return;
-    const maxLives = GAME_MODES.arcade.maxLives;
-    elements.livesBar.innerHTML = '';
-
-    for (let i = 0; i < maxLives; i++) {
-      const heart = document.createElement('span');
-      const isAlive = i < state.lives;
-      heart.className = `heart-icon ${isAlive ? 'alive' : 'lost'}`;
-      heart.textContent = isAlive ? '❤️' : '🖤';
-      heart.setAttribute('aria-hidden', 'true');
-      elements.livesBar.appendChild(heart);
-
-      if (i === brokenIndex) {
-        animateHeartBreak(heart);
-      }
-    }
-    elements.livesBar.setAttribute(
-      'aria-label',
-      `${state.lives} of ${maxLives} lives remaining`
-    );
-  }
-
-  function updatePeekButton() {
-    if (!elements.peekButton) return;
-    const isZen = state.mode === 'zen';
-    const hasCharges = isZen || state.peeks > 0;
-    const canUse = state.gameStarted && state.isAcceptingInput && hasCharges;
-
-    elements.peekButton.disabled = !canUse;
-    if (elements.peekCount) {
-      elements.peekCount.textContent = isZen ? '∞' : String(state.peeks);
-    }
-  }
-
-  function renderStats() {
-    const best = state.bestScores[state.mode] || 0;
-    elements.scoreNumber.textContent = state.score;
-    elements.bestNumber.textContent = best;
-
-    // Level / Chain pill
-    if (elements.levelPill && elements.levelText) {
-      if (state.mode === 'arcade') {
-        elements.levelPill.hidden = false;
-        elements.levelText.textContent = `LVL ${state.level}`;
-      } else if (state.mode === 'endless') {
-        elements.levelPill.hidden = false;
-        const chain = Math.max(1, state.colorsActivated.length || 1);
-        elements.levelText.textContent = `CHAIN ${chain}`;
-      } else {
-        elements.levelPill.hidden = true;
-      }
-    }
-
-    // Streak & Multiplier pill
-    if (state.streak >= 2) {
-      const mult = getMultiplier();
-      elements.streakPill.hidden = false;
-      elements.streakText.textContent =
-        mult > 1 ? `🔥 ${state.streak} · ×${mult}` : `🔥 ${state.streak}`;
-      animatePillPop(elements.streakPill);
+  function setStageAura(hexColor = null) {
+    if (!elements.ambientAura) return;
+    if (hexColor) {
+      elements.ambientAura.style.setProperty('--aura-active', hexColor);
     } else {
-      elements.streakPill.hidden = true;
+      elements.ambientAura.style.removeProperty('--aura-active');
     }
-
-    updatePeekButton();
   }
 
-  function renderProgressDots({
+  // === Home Rendering ===
+  function renderHome() {
+    if (elements.homeSoloBest) {
+      elements.homeSoloBest.textContent = state.soloBest;
+    }
+    if (elements.joinCodeInput) {
+      elements.joinCodeInput.value = '';
+    }
+    if (elements.joinCodeError) {
+      elements.joinCodeError.textContent = '';
+    }
+  }
+
+  // === Lobby Rendering ===
+  function renderSyncBadge() {
+    if (!elements.syncStatusPill) return;
+    const peers = roomSync.getPeerCount();
+    state.peerCount = peers;
+    if (peers > 1) {
+      elements.syncStatusPill.textContent = `🟢 ${peers} Tabs Synced Live`;
+      elements.syncStatusPill.classList.add('is-live');
+    } else {
+      elements.syncStatusPill.textContent = 'Seeded Match Code Ready';
+      elements.syncStatusPill.classList.remove('is-live');
+    }
+  }
+
+  function renderLobby() {
+    if (state.format === 'solo') {
+      state.format = 'showdown';
+    }
+
+    elements.roomCodeDisplay.textContent = state.roomCode;
+    renderSyncBadge();
+
+    // Format radios
+    elements.formatRadios.forEach((radio) => {
+      radio.checked = radio.value === state.format;
+    });
+
+    // Rounds selector (only relevant in Showdown)
+    if (elements.roundsFieldset) {
+      elements.roundsFieldset.hidden = state.format !== 'showdown';
+    }
+    elements.roundRadios.forEach((radio) => {
+      radio.checked = Number(radio.value) === state.totalRounds;
+    });
+
+    // Player roster cards
+    elements.lobbyRoster.innerHTML = '';
+    state.lobbyPlayers.forEach((player, idx) => {
+      const card = document.createElement('div');
+      card.className = 'roster-card';
+      card.style.setProperty('--player-accent', player.accent);
+
+      const topRow = document.createElement('div');
+      topRow.className = 'roster-card-top';
+
+      const avatarBtn = document.createElement('button');
+      avatarBtn.type = 'button';
+      avatarBtn.className = 'avatar-picker-btn';
+      avatarBtn.setAttribute(
+        'aria-label',
+        `Change avatar for ${player.name} (currently ${player.avatar})`
+      );
+      avatarBtn.innerHTML = `<span class="avatar-emoji" aria-hidden="true">${player.avatar}</span><span class="avatar-cycle-hint" aria-hidden="true">↻</span>`;
+      avatarBtn.addEventListener('click', () => {
+        const curIdx = AVATARS.indexOf(player.avatar);
+        player.avatar = AVATARS[(curIdx + 1) % AVATARS.length];
+        sound.playUiTap();
+        saveRoster(state.lobbyPlayers);
+        renderLobby();
+        broadcastLobbyState();
+      });
+
+      const slotTag = document.createElement('span');
+      slotTag.className = 'slot-tag';
+      slotTag.textContent = idx === 0 ? 'P1 · Host' : `P${idx + 1}`;
+
+      topRow.append(avatarBtn, slotTag);
+
+      if (state.lobbyPlayers.length > 2) {
+        const removeBtn = document.createElement('button');
+        removeBtn.type = 'button';
+        removeBtn.className = 'roster-remove-btn';
+        removeBtn.setAttribute('aria-label', `Remove ${player.name}`);
+        removeBtn.textContent = '✕';
+        removeBtn.addEventListener('click', () => {
+          state.lobbyPlayers.splice(idx, 1);
+          state.lobbyPlayers.forEach((p, i) => {
+            p.id = `p${i + 1}`;
+            p.accent = PLAYER_ACCENTS[i % PLAYER_ACCENTS.length];
+          });
+          sound.playUiTap();
+          saveRoster(state.lobbyPlayers);
+          renderLobby();
+          broadcastLobbyState();
+        });
+        topRow.appendChild(removeBtn);
+      }
+
+      const fieldWrap = document.createElement('div');
+      fieldWrap.className = 'roster-field';
+
+      const inputId = `player-name-${idx}`;
+      const label = document.createElement('label');
+      label.setAttribute('for', inputId);
+      label.textContent = 'Player Name';
+
+      const input = document.createElement('input');
+      input.type = 'text';
+      input.id = inputId;
+      input.name = inputId;
+      input.maxLength = 14;
+      input.value = player.name;
+      input.autocomplete = 'off';
+      input.spellcheck = false;
+      input.addEventListener('input', (e) => {
+        player.name = e.target.value.slice(0, 14) || `Player ${idx + 1}`;
+        saveRoster(state.lobbyPlayers);
+        broadcastLobbyState();
+      });
+
+      fieldWrap.append(label, input);
+      card.append(topRow, fieldWrap);
+      elements.lobbyRoster.appendChild(card);
+    });
+
+    if (elements.addPlayerBtn) {
+      elements.addPlayerBtn.hidden = state.lobbyPlayers.length >= 4;
+    }
+  }
+
+  // === Match Initialization ===
+  function buildMatchPlayers(isSolo) {
+    if (isSolo) {
+      return [
+        {
+          id: 'solo',
+          name: 'You',
+          avatar: '😎',
+          accent: '#ff2e63',
+          score: 0,
+          streak: 0,
+          bestStreak: 0,
+          speedBonusTotal: 0,
+          trapsPlanted: 0,
+          lives: MATCH_FORMATS.solo.livesPerPlayer,
+          maxLives: MATCH_FORMATS.solo.livesPerPlayer,
+          peeks: 1,
+          eliminated: false,
+        },
+      ];
+    }
+
+    const formatCfg = MATCH_FORMATS[state.format];
+    return state.lobbyPlayers.map((p, idx) => ({
+      id: p.id,
+      name: p.name.trim() || `Player ${idx + 1}`,
+      avatar: p.avatar,
+      accent: PLAYER_ACCENTS[idx % PLAYER_ACCENTS.length],
+      score: 0,
+      streak: 0,
+      bestStreak: 0,
+      speedBonusTotal: 0,
+      trapsPlanted: 0,
+      lives: formatCfg.livesPerPlayer,
+      maxLives: formatCfg.livesPerPlayer,
+      peeks: 1,
+      eliminated: false,
+    }));
+  }
+
+  function startMatch(formatOverride = null) {
+    if (formatOverride) {
+      state.format = formatOverride;
+    }
+    const isSolo = state.format === 'solo';
+
+    state.token++;
+    state.players = buildMatchPlayers(isSolo);
+    state.activePlayerIdx = 0;
+    state.round = 1;
+    state.beatSoloBest = false;
+    state.clickedColors = [];
+    state.plantedTrap = null;
+
+    if (state.format === 'trickster') {
+      const rng = createSeededRng(
+        `${state.roomCode}-m${state.matchNumber}-trickster-init`
+      );
+      state.tricksterChain = [
+        pickRandom(COLORS, rng),
+        pickRandom(COLORS, rng),
+      ];
+    } else {
+      state.tricksterChain = [];
+    }
+
+    setView('arena');
+    prepareTurn();
+  }
+
+  function getActivePlayer() {
+    return state.players[state.activePlayerIdx];
+  }
+
+  function getNextAlivePlayerIndex(fromIdx) {
+    const total = state.players.length;
+    for (let offset = 1; offset <= total; offset++) {
+      const candidate = (fromIdx + offset) % total;
+      if (!state.players[candidate].eliminated) {
+        return candidate;
+      }
+    }
+    return fromIdx;
+  }
+
+  // === Arena UI & Timer ===
+  function stopTurnTimer() {
+    if (state.timerRafId) {
+      cancelAnimationFrame(state.timerRafId);
+      state.timerRafId = null;
+    }
+    elements.timerTrack.classList.remove('active');
+    elements.timerFill.style.transform = 'scaleX(0)';
+  }
+
+  function startTurnTimer(token, durationMs) {
+    stopTurnTimer();
+    if (durationMs <= 0) return;
+
+    state.turnStartTime = performance.now();
+    state.turnDurationMs = durationMs;
+    elements.timerTrack.classList.add('active');
+
+    const tick = (now) => {
+      if (token !== state.token || state.phase !== 'repeat') return;
+      const ratio = Math.max(0, 1 - (now - state.turnStartTime) / durationMs);
+      elements.timerFill.style.transform = `scaleX(${ratio.toFixed(4)})`;
+      if (ratio > 0) {
+        state.timerRafId = requestAnimationFrame(tick);
+      } else {
+        state.timerRafId = null;
+      }
+    };
+    state.timerRafId = requestAnimationFrame(tick);
+  }
+
+  function computeSpeedBonus() {
+    if (state.turnDurationMs <= 0) return 0;
+    const ratio = Math.max(
+      0,
+      1 - (performance.now() - state.turnStartTime) / state.turnDurationMs
+    );
+    return Math.round(ratio * 8);
+  }
+
+  function getMultiplier(streak) {
+    if (streak >= 5) return 3;
+    if (streak >= 2) return 2;
+    return 1;
+  }
+
+  function setPadsInteractive(enabled) {
+    elements.jewelPads.forEach((pad) => {
+      pad.disabled = !enabled;
+    });
+    updatePeekUI();
+  }
+
+  function clearPadsVisual() {
+    elements.jewelPads.forEach((pad) => {
+      pad.classList.remove('active', 'missed-target');
+      animateColorIdle(pad);
+    });
+    elements.padEmojis.forEach((em) => {
+      em.classList.remove('active');
+      animateEmojiHide(em);
+      em.textContent = '';
+    });
+    setStageAura(null);
+  }
+
+  function renderArenaHeader() {
+    const player = getActivePlayer();
+    if (!player) return;
+
+    if (state.format === 'showdown') {
+      elements.arenaRoundBadge.textContent = `Round ${state.round} of ${state.totalRounds}`;
+    } else if (state.format === 'trickster') {
+      elements.arenaRoundBadge.textContent = `Trickster · Chain ${state.tricksterChain.length}`;
+    } else {
+      elements.arenaRoundBadge.textContent = `Solo Arcade · Level ${state.round}`;
+    }
+
+    if (player.streak >= 2) {
+      const mult = getMultiplier(player.streak);
+      elements.arenaStreakBadge.hidden = false;
+      elements.arenaStreakBadge.textContent = `🔥 ${player.streak} Streak · ×${mult}`;
+    } else {
+      elements.arenaStreakBadge.hidden = true;
+    }
+  }
+
+  function renderScoreboard(deltaInfo = null) {
+    elements.arenaScoreboard.innerHTML = '';
+    const maxScore = Math.max(...state.players.map((p) => p.score), 0);
+
+    state.players.forEach((p, idx) => {
+      const pill = document.createElement('div');
+      const isTurn = idx === state.activePlayerIdx;
+      const isLeader = state.players.length > 1 && p.score > 0 && p.score === maxScore;
+
+      pill.className = [
+        'rival-card',
+        isTurn ? 'is-turn' : '',
+        p.eliminated ? 'is-out' : '',
+      ]
+        .filter(Boolean)
+        .join(' ');
+      pill.style.setProperty('--player-accent', p.accent);
+
+      const crownHtml = isLeader
+        ? `<span class="leader-crown" aria-label="Current leader">👑</span>`
+        : '';
+
+      let metaHtml = '';
+      if (state.format === 'solo') {
+        const hearts = Array.from({ length: p.maxLives }, (_, i) =>
+          i < p.lives ? '❤️' : '🖤'
+        ).join('');
+        metaHtml = `<span class="rival-sub">Best ${state.soloBest} · ${hearts}</span>`;
+      } else if (p.maxLives > 0) {
+        const hearts = p.eliminated
+          ? 'Out'
+          : Array.from({ length: p.maxLives }, (_, i) =>
+              i < p.lives ? '❤️' : '🖤'
+            ).join('');
+        metaHtml = `<span class="rival-sub">${hearts}</span>`;
+      } else if (isTurn) {
+        metaHtml = `<span class="rival-sub turn-tag">Up Now</span>`;
+      }
+
+      pill.innerHTML = `
+        <div class="rival-avatar" aria-hidden="true">${p.avatar}</div>
+        <div class="rival-info">
+          <div class="rival-name-row">
+            <span class="rival-name">${escapeHtml(p.name)}</span>
+            ${crownHtml}
+          </div>
+          ${metaHtml}
+        </div>
+        <div class="rival-score-wrap">
+          <span class="rival-score">${p.score}</span>
+          <span class="rival-delta" aria-hidden="true"></span>
+        </div>
+      `;
+
+      elements.arenaScoreboard.appendChild(pill);
+
+      if (deltaInfo && deltaInfo.playerIdx === idx) {
+        const deltaEl = pill.querySelector('.rival-delta');
+        showFloatingDelta(deltaEl, deltaInfo.text, deltaInfo.isPositive);
+      }
+    });
+  }
+
+  function updatePeekUI() {
+    const player = getActivePlayer();
+    const canPeek =
+      player &&
+      state.phase === 'repeat' &&
+      player.peeks > 0;
+    elements.peekBtn.disabled = !canPeek;
+    elements.peekCount.textContent = player ? String(player.peeks) : '0';
+  }
+
+  function renderProgressTrack({
     animateLatest = false,
     playingIndex = -1,
     wrongIndex = -1,
   } = {}) {
-    const targetCount =
-      state.colorsActivated.length > 0
-        ? state.colorsActivated.length
-        : state.mode === 'endless'
-          ? 1
-          : getCurrentSettings().count;
+    const count = state.currentSequence.length;
+    elements.progressTrack.innerHTML = '';
 
-    elements.progressDots.innerHTML = '';
-
-    for (let i = 0; i < targetCount; i++) {
-      const dot = document.createElement('span');
-      dot.classList.add('progress-dot');
+    for (let i = 0; i < count; i++) {
+      const node = document.createElement('span');
+      node.className = 'step-node';
 
       if (i === playingIndex) {
-        dot.classList.add('playing');
+        node.classList.add('is-playing');
       }
 
-      const clickedColor = state.clickedColors[i];
-      if (clickedColor) {
+      const picked = state.clickedColors[i];
+      if (picked) {
         if (i === wrongIndex) {
-          dot.classList.add('wrong');
+          node.classList.add('is-wrong');
         } else {
-          dot.classList.add('filled', clickedColor);
+          node.classList.add('is-filled', picked);
         }
         if (animateLatest && i === state.clickedColors.length - 1) {
-          animateProgressDot(dot);
+          animateProgressNode(node);
         }
       }
-      elements.progressDots.appendChild(dot);
+
+      elements.progressTrack.appendChild(node);
     }
   }
 
-  function clearVisualStates() {
-    elements.colorButtons.forEach((button) => {
-      button.classList.remove('active', 'missed-target');
-      animateColorIdle(button);
-    });
-    elements.emojiElements.forEach((emoji) => {
-      emoji.classList.remove('active');
-      animateEmojiHide(emoji);
-      emoji.textContent = '';
-    });
-    setAmbientAccent(null);
+  function setStatusPrompt(headline, subline = '') {
+    elements.arenaStatus.textContent = headline;
+    elements.arenaSubstatus.textContent = subline;
   }
 
-  function resetRoundState(clearSequence = true) {
-    if (clearSequence) {
-      state.colorsActivated = [];
-    }
-    state.emojisActivated = [];
+  // === Sequence & Distraction Generation ===
+  function buildTurnSequence() {
     state.clickedColors = [];
-    stopTurnTimer();
-    clearVisualStates();
-    renderProgressDots();
+    state.currentEmojis = [];
+
+    if (state.format === 'trickster') {
+      state.currentSequence = [...state.tricksterChain];
+      const seqLen = state.currentSequence.length;
+      const rng = createSeededRng(
+        `${state.roomCode}-m${state.matchNumber}-t${seqLen}-${state.activePlayerIdx}`
+      );
+      const settings = getRoundDifficulty(Math.max(1, seqLen - 1));
+      populateDistractionEmojis(settings.emojiCount, rng);
+
+      // Inject human-planted sabotage trap on the final beat!
+      if (state.plantedTrap) {
+        const lastStep = seqLen - 1;
+        state.currentEmojis = state.currentEmojis.filter(
+          (e) => !(e.iteration === lastStep && e.color === state.plantedTrap.color)
+        );
+        state.currentEmojis.push({
+          iteration: lastStep,
+          color: state.plantedTrap.color,
+          emoji: state.plantedTrap.emoji,
+        });
+      }
+      return getRoundDifficulty(Math.max(1, seqLen - 1));
+    }
+
+    // Showdown & Solo: deterministic per (roomCode, matchNumber, round, playerSlot)
+    const rng = createSeededRng(
+      `${state.roomCode}-m${state.matchNumber}-r${state.round}-p${state.activePlayerIdx}`
+    );
+    const settings = getRoundDifficulty(state.round);
+    state.currentSequence = [];
+    for (let i = 0; i < settings.count; i++) {
+      state.currentSequence.push(pickRandom(COLORS, rng));
+    }
+    populateDistractionEmojis(settings.emojiCount, rng);
+    return settings;
   }
 
-  function resetGame() {
-    state.roundToken++;
-    const modeConfig = GAME_MODES[state.mode];
-    state.score = 0;
-    state.level = 1;
-    state.streak = 0;
-    state.bestRunStreak = 0;
-    state.lives = modeConfig.initialLives;
-    state.peeks = modeConfig.initialPeeks;
-    state.gameStarted = false;
-
-    setColorButtonsEnabled(false);
-    resetRoundState(true);
-
-    elements.gameCard.classList.remove('correct', 'incorrect');
-    updateModeUI();
-    updateDifficultyUI();
-    renderLives();
-    renderStats();
-
-    setStatusMessage(elements.statusText, modeConfig.tagline);
-
-    elements.startButton.disabled = false;
-    elements.startButton.textContent = 'Start';
-    elements.resetButton.disabled = true;
-    elements.modeButtons.forEach((b) => (b.disabled = false));
-    elements.difficultyButtons.forEach((b) => (b.disabled = false));
-  }
-
-  function generateEmojis(settings) {
-    state.emojisActivated = [];
-    const seqLen = state.colorsActivated.length;
+  function populateDistractionEmojis(targetEmojiCount, rng) {
+    const seqLen = state.currentSequence.length;
     if (seqLen === 0) return;
 
-    const shuffledEmojis = [...EMOJIS].sort(() => Math.random() - 0.5);
+    const pool = [...EMOJIS].sort(() => rng() - 0.5);
     let attempts = 0;
-    const maxAttempts = 60;
 
-    while (
-      state.emojisActivated.length < settings.emojiCount &&
-      attempts < maxAttempts
-    ) {
+    while (state.currentEmojis.length < targetEmojiCount && attempts < 55) {
       attempts++;
-      const emoji =
-        shuffledEmojis[state.emojisActivated.length % shuffledEmojis.length];
-      const randomIteration = Math.floor(Math.random() * seqLen);
-      const activeColorAtStep = state.colorsActivated[randomIteration];
+      const step = Math.floor(rng() * seqLen);
+      const litColor = state.currentSequence[step];
+      const candidateColors =
+        rng() < 0.84 ? COLORS.filter((c) => c !== litColor) : COLORS;
+      const decoyColor = pickRandom(candidateColors, rng);
+      const emoji = pool[state.currentEmojis.length % pool.length];
 
-      // 82% chance to spawn on a different orb than the lit color for maximum trickery!
-      const distractorPool =
-        Math.random() < 0.82
-          ? COLORS.filter((c) => c !== activeColorAtStep)
-          : COLORS;
-      const randomColor = pickRandom(distractorPool);
-
-      const alreadyOnSameOrbAtStep = state.emojisActivated.some(
-        (e) =>
-          e.iteration === randomIteration && e.randomColor === randomColor
+      const duplicate = state.currentEmojis.some(
+        (e) => e.iteration === step && e.color === decoyColor
       );
-
-      // Cap emojis per beat at 2 so it stays readable
-      const countAtStep = state.emojisActivated.filter(
-        (e) => e.iteration === randomIteration
+      const stepCount = state.currentEmojis.filter(
+        (e) => e.iteration === step
       ).length;
 
-      if (!alreadyOnSameOrbAtStep && countAtStep < 2) {
-        state.emojisActivated.push({
-          iteration: randomIteration,
+      if (!duplicate && stepCount < 2) {
+        state.currentEmojis.push({
+          iteration: step,
+          color: decoyColor,
           emoji,
-          randomColor,
         });
       }
     }
-
-    state.emojisActivated.sort((a, b) => a.iteration - b.iteration);
   }
 
-  async function displaySequence(token) {
-    const settings = getCurrentSettings();
-    setColorButtonsEnabled(false);
+  // === Turn Flow: Handoff -> Watch -> Repeat -> (Sabotage) -> Next ===
+  function prepareTurn() {
+    state.token++;
+    const token = state.token;
+    const player = getActivePlayer();
     stopTurnTimer();
-    clearVisualStates();
-    setStatusMessage(
-      elements.statusText,
-      '👀 Watch the colors — ignore the emojis!'
+    clearPadsVisual();
+    setPadsInteractive(false);
+
+    const settings = buildTurnSequence();
+    renderArenaHeader();
+    renderScoreboard();
+    renderProgressTrack();
+
+    // Multiplayer uses Turn Spotlight Handoff gate so players never miss beat 1
+    if (state.players.length > 1) {
+      state.phase = 'handoff';
+      elements.handoffOverlay.hidden = false;
+      elements.stagePlayArea.classList.add('is-dimmed');
+
+      elements.handoffAvatar.textContent = player.avatar;
+      elements.handoffAvatar.style.setProperty('--player-accent', player.accent);
+      elements.handoffTitle.textContent = `${player.name}'s Turn!`;
+
+      if (state.format === 'trickster') {
+        elements.handoffSubtitle.textContent = state.plantedTrap
+          ? `Chain of ${state.currentSequence.length} · Watch out for planted emoji traps!`
+          : `Chain of ${state.currentSequence.length} · Repeat it to plant your own trap!`;
+      } else {
+        elements.handoffSubtitle.textContent = `Round ${state.round} of ${state.totalRounds} · ${settings.count} colors to master`;
+      }
+
+      elements.turnReadyBtn.focus({ preventScroll: true });
+    } else {
+      // Solo launches smoothly right into the sequence
+      elements.handoffOverlay.hidden = true;
+      elements.stagePlayArea.classList.remove('is-dimmed');
+      playSequence(token, settings);
+    }
+  }
+
+  async function confirmTurnReady() {
+    if (state.phase !== 'handoff') return;
+    sound.playReady();
+    elements.handoffOverlay.hidden = true;
+    elements.stagePlayArea.classList.remove('is-dimmed');
+    const token = ++state.token;
+    const settings = getRoundDifficulty(
+      state.format === 'trickster'
+        ? Math.max(1, state.currentSequence.length - 1)
+        : state.round
+    );
+    await playSequence(token, settings);
+  }
+
+  async function playSequence(token, settings) {
+    state.phase = 'watch';
+    setPadsInteractive(false);
+    stopTurnTimer();
+    clearPadsVisual();
+    setStatusPrompt(
+      '👀 Watch the glowing pads…',
+      'Remember the colors — ignore the sneaky emojis!'
     );
 
-    await sleep(320);
-    if (token !== state.roundToken) return;
+    await sleep(360);
+    if (token !== state.token) return;
 
-    for (let i = 0; i < state.colorsActivated.length; i++) {
-      if (token !== state.roundToken) return;
+    for (let i = 0; i < state.currentSequence.length; i++) {
+      if (token !== state.token) return;
 
-      const currentColor = state.colorsActivated[i];
-      const button = colorButtonsMap[currentColor];
-      if (!button) continue;
+      const color = state.currentSequence[i];
+      const pad = padMap[color];
+      if (!pad) continue;
 
-      renderProgressDots({ playingIndex: i });
-      button.classList.add('active');
-      setAmbientAccent(COLOR_META[currentColor].hex);
-      animateColorActive(button);
+      renderProgressTrack({ playingIndex: i });
+      pad.classList.add('active');
+      setStageAura(COLOR_META[color].hex);
+      animateColorActive(pad);
       animateLogoBeat(elements.brandLogo);
-      triggerRipple(button, currentColor);
-      sound.playColor(currentColor, settings.displayTime);
+      triggerRipple(pad, color);
+      sound.playColor(color, settings.displayTime);
 
-      const currentEmojis = state.emojisActivated.filter(
-        (e) => e.iteration === i
-      );
-      for (const emojiData of currentEmojis) {
-        const emojiElement = emojiElementsMap[emojiData.randomColor];
-        if (emojiElement) {
-          emojiElement.textContent = emojiData.emoji;
-          emojiElement.classList.add('active');
-          animateEmojiShow(emojiElement);
+      const stepEmojis = state.currentEmojis.filter((e) => e.iteration === i);
+      for (const item of stepEmojis) {
+        const emEl = emojiMap[item.color];
+        if (emEl) {
+          emEl.textContent = item.emoji;
+          emEl.classList.add('active');
+          animateEmojiShow(emEl);
           sound.playEmojiPop();
         }
       }
 
       await sleep(settings.displayTime);
-      if (token !== state.roundToken) return;
+      if (token !== state.token) return;
 
-      button.classList.remove('active');
-      animateColorIdle(button);
-      elements.emojiElements.forEach((emoji) => {
-        if (emoji.classList.contains('active')) {
-          emoji.classList.remove('active');
-          animateEmojiHide(emoji);
+      pad.classList.remove('active');
+      animateColorIdle(pad);
+      elements.padEmojis.forEach((em) => {
+        if (em.classList.contains('active')) {
+          em.classList.remove('active');
+          animateEmojiHide(em);
         }
       });
 
-      if (i < state.colorsActivated.length - 1) {
+      if (i < state.currentSequence.length - 1) {
         await sleep(Math.max(150, settings.pauseTime - settings.displayTime));
       }
     }
 
-    if (token !== state.roundToken) return;
-    setAmbientAccent(null);
-    renderProgressDots();
-    setColorButtonsEnabled(true);
-    setStatusMessage(elements.statusText, '🎯 Your turn! Repeat the colors');
+    if (token !== state.token) return;
+    setStageAura(null);
+    renderProgressTrack();
+
+    state.phase = 'repeat';
+    setPadsInteractive(true);
+    setStatusPrompt(
+      `🎯 ${getActivePlayer().name}, repeat the colors!`,
+      'Click the jewel pads in order or press keys 1–5'
+    );
     startTurnTimer(token, settings.turnTimeMs);
   }
 
-  async function startNewRound(token, { appendEndless = true } = {}) {
-    if (token !== state.roundToken) return;
+  async function handlePadInput(color) {
+    if (state.view !== 'arena') return;
 
-    state.clickedColors = [];
-
-    if (state.mode === 'endless') {
-      if (appendEndless || state.colorsActivated.length === 0) {
-        state.colorsActivated.push(pickRandom(COLORS));
-      }
-      renderStats();
-      const settings = getCurrentSettings();
-      renderProgressDots();
-      generateEmojis(settings);
-      await displaySequence(token);
+    // Trickster Phase 1: Add next color to shared chain
+    if (state.phase === 'sabotage-color') {
+      await handleSabotageAddColor(color);
       return;
     }
 
-    const settings = getCurrentSettings();
-    state.colorsActivated = [];
-    for (let i = 0; i < settings.count; i++) {
-      state.colorsActivated.push(pickRandom(COLORS));
-    }
-
-    renderStats();
-    renderProgressDots();
-    generateEmojis(settings);
-    await displaySequence(token);
-  }
-
-  async function showFeedback(isCorrect, token) {
-    const feedbackClass = isCorrect ? 'correct' : 'incorrect';
-    elements.gameCard.classList.remove('correct', 'incorrect');
-    elements.gameCard.classList.add(feedbackClass);
-
-    if (isCorrect) {
-      animateCardCorrect(elements.gameCard);
-    } else {
-      animateCardIncorrect(elements.gameCard);
-    }
-
-    await sleep(760);
-    if (token !== state.roundToken) return;
-    elements.gameCard.classList.remove(feedbackClass);
-  }
-
-  function openGameOverModal(beatBest) {
-    if (!elements.gameOverDialog) return;
-
-    const best = state.bestScores[state.mode] || 0;
-    elements.goScore.textContent = state.score;
-    elements.goBest.textContent = best;
-    elements.goStreak.textContent = state.bestRunStreak;
-
-    if (state.mode === 'endless') {
-      elements.goLevelLabel.textContent = 'Chain Reached';
-      elements.goLevel.textContent = state.colorsActivated.length;
-      elements.goSubtitle.textContent = 'Your memory chain snapped!';
-    } else {
-      elements.goLevelLabel.textContent = 'Level Reached';
-      elements.goLevel.textContent = state.level;
-      elements.goSubtitle.textContent = 'Out of hearts — awesome run!';
-    }
-
-    if (elements.goNewBestBadge) {
-      elements.goNewBestBadge.hidden = !beatBest;
-    }
-
-    if (!elements.gameOverDialog.open) {
-      elements.gameOverDialog.showModal();
-    }
-  }
-
-  async function handleRoundWin(token) {
-    setColorButtonsEnabled(false);
-    stopTurnTimer();
-
-    state.streak++;
-    if (state.streak > state.bestRunStreak) {
-      state.bestRunStreak = state.streak;
-    }
-
-    let pointsEarned = 1;
-    let bonusLabel = '+1';
-
-    if (state.mode === 'arcade') {
-      const mult = getMultiplier();
-      const speedBonus = getSpeedBonus();
-      pointsEarned = (10 + speedBonus) * mult;
-      bonusLabel =
-        speedBonus > 0 ? `+${pointsEarned} ⚡` : `+${pointsEarned}`;
-      state.score += pointsEarned;
-      state.level++;
-
-      // Reward peeks every 3 streak
-      if (
-        state.streak % 3 === 0 &&
-        state.peeks < GAME_MODES.arcade.maxPeeks
-      ) {
-        state.peeks++;
-      }
-      // Reward extra heart at 5-streak milestones if missing a heart
-      if (
-        state.streak % 5 === 0 &&
-        state.lives < GAME_MODES.arcade.maxLives
-      ) {
-        state.lives++;
-        renderLives();
-      }
-    } else if (state.mode === 'endless') {
-      state.score = state.colorsActivated.length;
-      bonusLabel = '+1 Chain';
-      if (
-        state.streak % 4 === 0 &&
-        state.peeks < GAME_MODES.endless.maxPeeks
-      ) {
-        state.peeks++;
-      }
-    } else {
-      state.score++;
-      bonusLabel = '+1';
-    }
-
-    const prevBest = state.bestScores[state.mode] || 0;
-    const beatBest = state.score > prevBest;
-    if (beatBest) {
-      state.bestScores[state.mode] = state.score;
-      saveBestScores(state.bestScores);
-    }
-
-    renderStats();
-    showScoreDelta(elements.scoreDelta, bonusLabel, true);
-    sound.playWin(beatBest);
-    celebrateLogo(elements.brandLogo);
-    launchConfetti(
-      elements.confettiLayer,
-      beatBest || state.streak >= 3 ? 38 : 22
-    );
-
-    setStatusMessage(
-      elements.statusText,
-      beatBest ? '🏆 New Best Score!' : pickRandom(WIN_QUIPS)
-    );
-
-    await showFeedback(true, token);
-    if (token !== state.roundToken) return;
-
-    resetRoundState(state.mode !== 'endless');
-    await sleep(520);
-    if (token !== state.roundToken) return;
-
-    await startNewRound(token, { appendEndless: true });
-  }
-
-  async function handleStepMistake(stepIndex, expectedColor, token) {
-    setColorButtonsEnabled(false);
-    stopTurnTimer();
-
-    renderProgressDots({ animateLatest: true, wrongIndex: stepIndex });
-    sound.playMiss();
-    animateLogoDizzy(elements.brandLogo);
-
-    // Highlight the actual color that was needed so the player gets instant clarity
-    const expectedBtn = colorButtonsMap[expectedColor];
-    if (expectedBtn) {
-      expectedBtn.classList.add('missed-target');
-    }
-
-    const expectedLabel = COLOR_META[expectedColor]?.label || expectedColor;
-    const quip = pickRandom(MISS_QUIPS);
-    state.streak = 0;
-
-    if (state.mode === 'arcade') {
-      const brokenIdx = state.lives - 1;
-      state.lives = Math.max(0, state.lives - 1);
-      renderLives(brokenIdx);
-      renderStats();
-
-      setStatusMessage(
-        elements.statusText,
-        `${quip} Needed ${expectedLabel} on step ${stepIndex + 1}`
-      );
-      await showFeedback(false, token);
-      if (token !== state.roundToken) return;
-
-      if (state.lives <= 0) {
-        sound.playGameOver();
-        const beatBest =
-          state.score > 0 && state.score >= state.bestScores.arcade;
-        state.gameStarted = false;
-        elements.startButton.disabled = false;
-        elements.startButton.textContent = 'Play Again';
-        elements.modeButtons.forEach((b) => (b.disabled = false));
-        clearVisualStates();
-        openGameOverModal(beatBest);
-        return;
-      }
-
-      resetRoundState(true);
-      await sleep(650);
-      if (token !== state.roundToken) return;
-      await startNewRound(token);
+    // Trickster Phase 2: Plant emoji decoy trap on chosen pad
+    if (state.phase === 'sabotage-trap') {
+      await handleSabotagePlantTrap(color);
       return;
     }
 
-    if (state.mode === 'endless') {
-      renderStats();
-      setStatusMessage(
-        elements.statusText,
-        `${quip} Needed ${expectedLabel} on step ${stepIndex + 1}`
-      );
-      await showFeedback(false, token);
-      if (token !== state.roundToken) return;
+    if (state.phase !== 'repeat') return;
 
-      sound.playGameOver();
-      const beatBest =
-        state.score > 0 && state.score >= state.bestScores.endless;
-      state.gameStarted = false;
-      elements.startButton.disabled = false;
-      elements.startButton.textContent = 'Play Again';
-      elements.modeButtons.forEach((b) => (b.disabled = false));
-      clearVisualStates();
-      openGameOverModal(beatBest);
-      return;
-    }
-
-    // Zen mode: chill -1 penalty, never game over
-    const hadScore = state.score > 0;
-    if (hadScore) {
-      state.score--;
-      showScoreDelta(elements.scoreDelta, '-1', false);
-    }
-    renderStats();
-    setStatusMessage(
-      elements.statusText,
-      `${quip} Step ${stepIndex + 1} was ${expectedLabel}`
-    );
-    await showFeedback(false, token);
-    if (token !== state.roundToken) return;
-
-    resetRoundState(true);
-    await sleep(650);
-    if (token !== state.roundToken) return;
-    await startNewRound(token);
-  }
-
-  async function handleColorPick(color) {
-    if (!state.gameStarted || !state.isAcceptingInput) return;
-
-    const button = colorButtonsMap[color];
-    const token = state.roundToken;
+    const token = state.token;
+    const pad = padMap[color];
     const stepIndex = state.clickedColors.length;
-    const expectedColor = state.colorsActivated[stepIndex];
+    const expectedColor = state.currentSequence[stepIndex];
 
     state.clickedColors.push(color);
 
-    if (button) {
-      button.classList.add('active');
-      setAmbientAccent(COLOR_META[color].hex);
-      animateColorActive(button);
-      triggerRipple(button, color);
+    if (pad) {
+      pad.classList.add('active');
+      setStageAura(COLOR_META[color].hex);
+      animateColorActive(pad);
+      triggerRipple(pad, color);
       setTimeout(() => {
-        if (token === state.roundToken) {
-          button.classList.remove('active');
-          animateColorIdle(button);
+        if (token === state.token) {
+          pad.classList.remove('active');
+          animateColorIdle(pad);
         }
-      }, 260);
+      }, 240);
     }
 
-    // Instant step validation!
     if (color !== expectedColor) {
-      await handleStepMistake(stepIndex, expectedColor, token);
+      await handleTurnMistake(stepIndex, expectedColor, token);
       return;
     }
 
-    sound.playColor(color, 220);
-    renderProgressDots({ animateLatest: true });
+    sound.playColor(color, 210);
+    renderProgressTrack({ animateLatest: true });
 
-    if (state.clickedColors.length === state.colorsActivated.length) {
-      setColorButtonsEnabled(false);
+    if (state.clickedColors.length === state.currentSequence.length) {
+      setPadsInteractive(false);
+      stopTurnTimer();
       await sleep(180);
-      if (token !== state.roundToken) return;
-      await handleRoundWin(token);
+      if (token !== state.token) return;
+      await handleTurnSuccess(token);
     }
+  }
+
+  async function handleTurnSuccess(token) {
+    state.phase = 'feedback';
+    const player = getActivePlayer();
+    player.streak++;
+    if (player.streak > player.bestStreak) {
+      player.bestStreak = player.streak;
+    }
+
+    const mult = getMultiplier(player.streak);
+    const speedBonus = computeSpeedBonus();
+    player.speedBonusTotal += speedBonus;
+    const earned = (10 + speedBonus) * mult;
+    player.score += earned;
+
+    if (state.format === 'solo') {
+      if (player.streak % 3 === 0 && player.peeks < 3) {
+        player.peeks++;
+      }
+      if (player.score > state.soloBest) {
+        state.soloBest = player.score;
+        state.beatSoloBest = true;
+        saveSoloBest(state.soloBest);
+      }
+    }
+
+    roomSync.broadcast('SCORE_SYNC', {
+      scores: state.players.map((p) => ({ id: p.id, score: p.score })),
+    });
+
+    const deltaText = speedBonus > 0 ? `+${earned} ⚡` : `+${earned}`;
+    renderArenaHeader();
+    renderScoreboard({
+      playerIdx: state.activePlayerIdx,
+      text: deltaText,
+      isPositive: true,
+    });
+
+    sound.playWin(player.streak >= 3 || state.beatSoloBest);
+    celebrateLogo(elements.brandLogo);
+    launchConfetti(elements.confettiLayer, player.streak >= 3 ? 36 : 22);
+    elements.arenaStageCard.classList.add('is-correct');
+    animateArenaFeedback(elements.arenaStageCard, true);
+
+    setStatusPrompt(
+      pickRandom(WIN_QUIPS),
+      speedBonus > 0
+        ? `+${earned} pts (${mult > 1 ? `×${mult} streak + ` : ''}⚡ speed bonus!)`
+        : `+${earned} pts earned!`
+    );
+
+    await sleep(780);
+    if (token !== state.token) return;
+    elements.arenaStageCard.classList.remove('is-correct');
+
+    // Trickster mode branches into Player-authored Sabotage!
+    if (state.format === 'trickster') {
+      const nextIdx = getNextAlivePlayerIndex(state.activePlayerIdx);
+      const nextRival = state.players[nextIdx];
+      state.phase = 'sabotage-color';
+      clearPadsVisual();
+      setPadsInteractive(true);
+      setStatusPrompt(
+        '😈 Trickster Time! Add 1 color to the chain',
+        `Tap any jewel pad to extend the sequence for ${nextRival.name}`
+      );
+      return;
+    }
+
+    await advanceAfterTurn();
+  }
+
+  async function handleSabotageAddColor(color) {
+    state.phase = 'feedback';
+    setPadsInteractive(false);
+    const token = state.token;
+    const pad = padMap[color];
+
+    state.tricksterChain.push(color);
+    sound.playColor(color, 260);
+    if (pad) {
+      pad.classList.add('active');
+      animateColorActive(pad);
+      triggerRipple(pad, color);
+    }
+    renderProgressTrack();
+
+    await sleep(360);
+    if (token !== state.token) return;
+    clearPadsVisual();
+
+    const nextIdx = getNextAlivePlayerIndex(state.activePlayerIdx);
+    const nextRival = state.players[nextIdx];
+    state.phase = 'sabotage-trap';
+    setPadsInteractive(true);
+    if (elements.skipTrapBtn) elements.skipTrapBtn.hidden = false;
+    setStatusPrompt(
+      `🎭 Plant a sneaky emoji decoy for ${nextRival.name}!`,
+      'Tap a decoy pad where an emoji will pop on the final beat'
+    );
+  }
+
+  async function handleSabotagePlantTrap(color) {
+    state.phase = 'feedback';
+    setPadsInteractive(false);
+    if (elements.skipTrapBtn) elements.skipTrapBtn.hidden = true;
+
+    const token = state.token;
+    const player = getActivePlayer();
+    const emoji = pickRandom(EMOJIS);
+
+    state.plantedTrap = { color, emoji };
+    player.trapsPlanted++;
+
+    const emEl = emojiMap[color];
+    if (emEl) {
+      emEl.textContent = emoji;
+      emEl.classList.add('active');
+      animateEmojiShow(emEl);
+    }
+    sound.playTrapPlant();
+    setStatusPrompt('🤫 Trap armed!', 'Passing the spotlight…');
+
+    await sleep(600);
+    if (token !== state.token) return;
+    clearPadsVisual();
+    await advanceAfterTurn();
+  }
+
+  async function skipSabotageTrap() {
+    if (state.phase !== 'sabotage-trap') return;
+    if (elements.skipTrapBtn) elements.skipTrapBtn.hidden = true;
+    state.plantedTrap = null;
+    sound.playUiTap();
+    await advanceAfterTurn();
+  }
+
+  async function handleTurnMistake(stepIndex, expectedColor, token) {
+    state.phase = 'feedback';
+    setPadsInteractive(false);
+    stopTurnTimer();
+
+    const player = getActivePlayer();
+    player.streak = 0;
+
+    renderProgressTrack({ animateLatest: true, wrongIndex: stepIndex });
+    sound.playMiss();
+
+    const expectedPad = padMap[expectedColor];
+    if (expectedPad) {
+      expectedPad.classList.add('missed-target');
+    }
+
+    if (player.maxLives > 0) {
+      player.lives = Math.max(0, player.lives - 1);
+      if (player.lives <= 0) {
+        player.eliminated = true;
+      }
+    }
+
+    elements.arenaStageCard.classList.add('is-incorrect');
+    animateArenaFeedback(elements.arenaStageCard, false);
+
+    const expectedName = COLOR_META[expectedColor]?.label || expectedColor;
+    setStatusPrompt(
+      pickRandom(MISS_QUIPS),
+      `Step ${stepIndex + 1} needed ${expectedName}!`
+    );
+
+    renderArenaHeader();
+    renderScoreboard();
+
+    await sleep(1050);
+    if (token !== state.token) return;
+    elements.arenaStageCard.classList.remove('is-incorrect');
+    clearPadsVisual();
+
+    // Clear planted trap after it claimed or tested its victim
+    state.plantedTrap = null;
+    await advanceAfterTurn();
+  }
+
+  async function advanceAfterTurn() {
+    // 1. Solo mode
+    if (state.format === 'solo') {
+      const soloPlayer = state.players[0];
+      if (soloPlayer.eliminated) {
+        openPodium();
+        return;
+      }
+      state.round++;
+      prepareTurn();
+      return;
+    }
+
+    // 2. Trickster mode: check last survivor
+    if (state.format === 'trickster') {
+      const alive = state.players.filter((p) => !p.eliminated);
+      if (alive.length <= 1) {
+        if (alive[0]) {
+          alive[0].score += 25; // Survivor crown bonus
+        }
+        openPodium();
+        return;
+      }
+      state.activePlayerIdx = getNextAlivePlayerIndex(state.activePlayerIdx);
+      prepareTurn();
+      return;
+    }
+
+    // 3. Fair Showdown: cycle through all players per round
+    if (state.activePlayerIdx < state.players.length - 1) {
+      state.activePlayerIdx++;
+      prepareTurn();
+      return;
+    }
+
+    if (state.round < state.totalRounds) {
+      state.round++;
+      state.activePlayerIdx = 0;
+      prepareTurn();
+      return;
+    }
+
+    openPodium();
   }
 
   async function handlePeek() {
-    if (!state.gameStarted || !state.isAcceptingInput) return;
-    const isZen = state.mode === 'zen';
-    if (!isZen && state.peeks <= 0) return;
+    const player = getActivePlayer();
+    if (!player || state.phase !== 'repeat' || player.peeks <= 0) return;
 
-    if (!isZen) {
-      state.peeks--;
-    }
-
-    state.roundToken++;
-    const token = state.roundToken;
+    player.peeks--;
     state.clickedColors = [];
+    const token = ++state.token;
     sound.playPeek();
-    renderStats();
-    renderProgressDots();
-    await displaySequence(token);
+    updatePeekUI();
+    renderProgressTrack();
+
+    const settings = getRoundDifficulty(
+      state.format === 'trickster'
+        ? Math.max(1, state.currentSequence.length - 1)
+        : state.round
+    );
+    await playSequence(token, settings);
   }
 
-  async function startSession() {
-    if (elements.gameOverDialog?.open) {
-      await closeTopLayer(elements.gameOverDialog);
+  // === Act 5: Victory Podium ===
+  function computePlayerAward(player, idx, sorted) {
+    if (state.format === 'solo') {
+      return state.beatSoloBest ? '🏆 New Personal Best' : '⚡ Arcade Challenger';
+    }
+    if (idx === 0) return '👑 Grand Champion';
+    const topSpeed = Math.max(...sorted.map((p) => p.speedBonusTotal));
+    if (player.speedBonusTotal > 0 && player.speedBonusTotal === topSpeed) {
+      return '⚡ Speed Demon';
+    }
+    const topTraps = Math.max(...sorted.map((p) => p.trapsPlanted));
+    if (player.trapsPlanted > 0 && player.trapsPlanted === topTraps) {
+      return '🎭 Master Trickster';
+    }
+    if (player.bestStreak >= 2) {
+      return '🧠 Iron Focus';
+    }
+    return '🪩 Party Star';
+  }
+
+  function openPodium() {
+    setView('podium');
+    sound.playPodiumFanfare();
+    launchConfetti(elements.confettiLayer, 52);
+
+    const sorted = [...state.players].sort((a, b) => {
+      if (b.eliminated !== a.eliminated && state.format === 'trickster') {
+        return a.eliminated ? 1 : -1;
+      }
+      if (b.score !== a.score) return b.score - a.score;
+      return b.bestStreak - a.bestStreak;
+    });
+
+    const winner = sorted[0];
+
+    if (state.format === 'solo') {
+      elements.podiumHeading.textContent = state.beatSoloBest
+        ? '🏆 New High Score!'
+        : 'Awesome Solo Run!';
+      elements.podiumSubtitle.textContent = `Reached Level ${state.round} with a best streak of ${winner.bestStreak}`;
+      elements.podiumLobbyBtn.textContent = 'Try Party Mode';
+    } else {
+      const isTie =
+        sorted.length > 1 &&
+        sorted[0].score === sorted[1].score &&
+        sorted[0].eliminated === sorted[1].eliminated;
+      elements.podiumHeading.textContent = isTie
+        ? `🤝 Photo-Finish Tie!`
+        : `${winner.avatar} ${winner.name} Takes the Crown!`;
+      elements.podiumSubtitle.textContent =
+        state.format === 'trickster'
+          ? `Survived a chain of ${state.tricksterChain.length} colors in Trickster Duel!`
+          : `Completed ${state.totalRounds} rounds in Room ${state.roomCode}`;
+      elements.podiumLobbyBtn.textContent = 'Edit Party Lobby';
     }
 
-    const modeConfig = GAME_MODES[state.mode];
-    state.roundToken++;
-    const token = state.roundToken;
+    const medals = ['🥇 1st', '🥈 2nd', '🥉 3rd', '4th'];
+    elements.podiumGrid.innerHTML = '';
 
-    state.score = 0;
-    state.level = 1;
-    state.streak = 0;
-    state.bestRunStreak = 0;
-    state.lives = modeConfig.initialLives;
-    state.peeks = modeConfig.initialPeeks;
-    state.colorsActivated = [];
-    state.clickedColors = [];
-    state.gameStarted = true;
+    sorted.forEach((p, rankIdx) => {
+      const card = document.createElement('div');
+      card.className = `podium-card rank-${rankIdx + 1}`;
+      card.style.setProperty('--player-accent', p.accent);
 
-    elements.gameCard.classList.remove('correct', 'incorrect');
-    elements.resetButton.disabled = false;
-    elements.startButton.disabled = true;
-    elements.startButton.textContent = 'Start';
-    elements.modeButtons.forEach((b) => (b.disabled = true));
-    elements.difficultyButtons.forEach((b) => (b.disabled = true));
+      const award = computePlayerAward(p, rankIdx, sorted);
 
+      card.innerHTML = `
+        <span class="podium-rank">${medals[rankIdx] || `#${rankIdx + 1}`}</span>
+        <div class="podium-avatar" aria-hidden="true">${p.avatar}</div>
+        <h2 class="podium-name">${escapeHtml(p.name)}</h2>
+        <span class="podium-award">${award}</span>
+        <div class="podium-stats">
+          <div>
+            <span class="podium-stat-label">Score</span>
+            <strong class="podium-stat-val">${p.score}</strong>
+          </div>
+          <div>
+            <span class="podium-stat-label">Best Streak</span>
+            <strong class="podium-stat-val">🔥 ${p.bestStreak}</strong>
+          </div>
+        </div>
+      `;
+      elements.podiumGrid.appendChild(card);
+    });
+  }
+
+  // === Event Wiring ===
+  elements.goPartyBtn.addEventListener('click', () => {
     sound.playUiTap();
-    renderLives();
-    renderStats();
-
-    await startNewRound(token);
-  }
-
-  // === Event Listeners ===
-  elements.modeButtons.forEach((btn) => {
-    btn.addEventListener('click', () => {
-      if (state.gameStarted) return;
-      const nextMode = btn.dataset.mode;
-      if (!GAME_MODES[nextMode] || nextMode === state.mode) return;
-      state.mode = nextMode;
-      sound.playUiTap();
-      resetGame();
-    });
+    state.format = 'showdown';
+    setView('lobby');
   });
 
-  elements.difficultyButtons.forEach((btn) => {
-    btn.addEventListener('click', () => {
-      if (state.gameStarted) return;
-      const diff = btn.dataset.difficulty;
-      if (!DIFFICULTY_SETTINGS[diff] || diff === state.gameDifficulty) return;
-      state.gameDifficulty = diff;
-      sound.playUiTap();
-      updateDifficultyUI();
-      renderProgressDots();
-    });
-  });
-
-  elements.colorButtons.forEach((button) => {
-    button.addEventListener('click', () => {
-      handleColorPick(button.dataset.color);
-    });
-  });
-
-  elements.startButton.addEventListener('click', () => {
-    startSession();
-  });
-
-  elements.resetButton.addEventListener('click', () => {
+  elements.goSoloBtn.addEventListener('click', () => {
     sound.playUiTap();
-    resetGame();
+    startMatch('solo');
   });
 
-  if (elements.peekButton) {
-    elements.peekButton.addEventListener('click', () => {
-      handlePeek();
-    });
-  }
+  elements.joinCodeForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const code = normalizeRoomCode(elements.joinCodeInput.value);
+    if (code.length < 4) {
+      elements.joinCodeError.textContent =
+        'Enter a 4-character Room Code (e.g. K7M2).';
+      elements.joinCodeInput.setAttribute('aria-invalid', 'true');
+      elements.joinCodeInput.focus();
+      return;
+    }
+    elements.joinCodeInput.removeAttribute('aria-invalid');
+    elements.joinCodeError.textContent = '';
+    state.roomCode = code;
+    roomSync.connect(code);
+    sound.playReady();
+    state.format = 'showdown';
+    setView('lobby');
+  });
 
-  if (elements.soundToggle) {
-    elements.soundToggle.addEventListener('click', () => {
-      sound.toggleMute();
-      updateSoundUI();
-    });
-  }
+  elements.joinCodeInput.addEventListener('input', () => {
+    elements.joinCodeInput.removeAttribute('aria-invalid');
+    elements.joinCodeError.textContent = '';
+  });
 
-  if (elements.shapesToggle) {
-    elements.shapesToggle.addEventListener('click', () => {
-      state.showShapes = !state.showShapes;
-      saveShapesPref(state.showShapes);
+  elements.copyCodeBtn.addEventListener('click', async () => {
+    sound.playUiTap();
+    try {
+      await navigator.clipboard.writeText(state.roomCode);
+      elements.copyCodeBtn.textContent = 'Copied ✓';
+      setTimeout(() => {
+        elements.copyCodeBtn.textContent = 'Copy Code';
+      }, 1500);
+    } catch {
+      elements.copyCodeBtn.textContent = state.roomCode;
+    }
+  });
+
+  elements.rerollCodeBtn.addEventListener('click', () => {
+    sound.playUiTap();
+    state.roomCode = generateRoomCode();
+    roomSync.connect(state.roomCode);
+    renderLobby();
+  });
+
+  elements.addPlayerBtn.addEventListener('click', () => {
+    if (state.lobbyPlayers.length >= 4) return;
+    const idx = state.lobbyPlayers.length;
+    const preset = DEFAULT_PLAYER_PRESETS[idx];
+    const usedAvatars = new Set(state.lobbyPlayers.map((p) => p.avatar));
+    const uniqueAvatar =
+      (!usedAvatars.has(preset.avatar) && preset.avatar) ||
+      AVATARS.find((a) => !usedAvatars.has(a)) ||
+      preset.avatar;
+    state.lobbyPlayers.push({
+      id: `p${idx + 1}`,
+      name: preset.name,
+      avatar: uniqueAvatar,
+      accent: PLAYER_ACCENTS[idx % PLAYER_ACCENTS.length],
+    });
+    sound.playUiTap();
+    saveRoster(state.lobbyPlayers);
+    renderLobby();
+    broadcastLobbyState();
+  });
+
+  elements.formatRadios.forEach((radio) => {
+    radio.addEventListener('change', (e) => {
+      state.format = e.target.value;
       sound.playUiTap();
-      updateShapesUI();
-    });
-  }
-
-  // Native <dialog> modals
-  setupDialogEnhancements(elements.helpDialog);
-  setupDialogEnhancements(elements.gameOverDialog);
-
-  if (elements.helpButton && elements.helpDialog) {
-    elements.helpButton.addEventListener('click', () => {
-      sound.playUiTap();
-      if (!elements.helpDialog.open) {
-        elements.helpDialog.showModal();
-      }
-    });
-  }
-
-  elements.dialogCloseButtons.forEach((btn) => {
-    btn.addEventListener('click', () => {
-      sound.playUiTap();
-      const dialog = btn.closest('dialog');
-      if (dialog) closeTopLayer(dialog);
+      renderLobby();
+      broadcastLobbyState();
     });
   });
 
-  if (elements.playAgainButton) {
-    elements.playAgainButton.addEventListener('click', () => {
-      startSession();
+  elements.roundRadios.forEach((radio) => {
+    radio.addEventListener('change', (e) => {
+      state.totalRounds = Number(e.target.value);
+      sound.playUiTap();
+      broadcastLobbyState();
     });
-  }
+  });
 
-  elements.brandLogo.addEventListener('click', () => {
+  elements.lobbyBackBtn.addEventListener('click', () => {
+    sound.playUiTap();
+    setView('home');
+  });
+
+  elements.launchMatchBtn.addEventListener('click', () => {
+    sound.playReady();
+    state.matchNumber++;
+    startMatch(state.format);
+  });
+
+  elements.turnReadyBtn.addEventListener('click', () => {
+    confirmTurnReady();
+  });
+
+  elements.arenaExitBtn.addEventListener('click', () => {
+    sound.playUiTap();
+    setView(state.format === 'solo' ? 'home' : 'lobby');
+  });
+
+  elements.brandHomeBtn.addEventListener('click', () => {
     sound.playUiTap();
     celebrateLogo(elements.brandLogo);
+    if (state.view !== 'home') {
+      setView('home');
+    }
+  });
+
+  elements.jewelPads.forEach((pad) => {
+    pad.addEventListener('click', () => {
+      handlePadInput(pad.dataset.color);
+    });
+  });
+
+  elements.peekBtn.addEventListener('click', () => {
+    handlePeek();
+  });
+
+  if (elements.skipTrapBtn) {
+    elements.skipTrapBtn.addEventListener('click', () => {
+      skipSabotageTrap();
+    });
+  }
+
+  elements.rematchBtn.addEventListener('click', () => {
+    sound.playReady();
+    state.matchNumber++;
+    startMatch(state.format);
+  });
+
+  elements.podiumLobbyBtn.addEventListener('click', () => {
+    sound.playUiTap();
+    state.format = 'showdown';
+    setView('lobby');
+  });
+
+  elements.podiumHomeBtn.addEventListener('click', () => {
+    sound.playUiTap();
+    setView('home');
+  });
+
+  elements.soundToggle.addEventListener('click', () => {
+    sound.toggleMute();
+    updateSoundUI();
+  });
+
+  elements.shapesToggle.addEventListener('click', () => {
+    state.showShapes = !state.showShapes;
+    saveShapesPref(state.showShapes);
+    sound.playUiTap();
+    updateShapesUI();
+  });
+
+  setupDialogEnhancements(elements.helpDialog);
+
+  elements.helpBtn.addEventListener('click', () => {
+    sound.playUiTap();
+    if (!elements.helpDialog.open) {
+      elements.helpDialog.showModal();
+    }
+  });
+
+  elements.dialogCloseBtns.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      sound.playUiTap();
+      const dlg = btn.closest('dialog');
+      if (dlg) closeTopLayer(dlg);
+    });
   });
 
   // Keyboard shortcuts
   document.addEventListener('keydown', (event) => {
-    // Let open modal dialogs handle keyboard navigation natively
-    if (elements.helpDialog?.open || elements.gameOverDialog?.open) return;
+    if (elements.helpDialog?.open) return;
     if (event.ctrlKey || event.metaKey || event.altKey) return;
+
+    const tag = document.activeElement?.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA') return;
 
     const key = event.key.toLowerCase();
 
@@ -970,39 +1474,46 @@ export function createColorGame(elements) {
     }
 
     if (key === '?' || (key === '/' && event.shiftKey)) {
-      if (elements.helpDialog && !elements.helpDialog.open) {
+      if (!elements.helpDialog.open) {
         elements.helpDialog.showModal();
       }
       return;
     }
 
-    if (key === 'p' && state.gameStarted && state.isAcceptingInput) {
+    if (state.view !== 'arena') return;
+
+    if (
+      (key === ' ' || key === 'enter') &&
+      state.phase === 'handoff' &&
+      tag !== 'BUTTON'
+    ) {
+      event.preventDefault();
+      confirmTurnReady();
+      return;
+    }
+
+    if (key === 'p' && state.phase === 'repeat') {
       event.preventDefault();
       handlePeek();
       return;
     }
 
-    if (
-      key === ' ' &&
-      !state.gameStarted &&
-      document.activeElement?.tagName !== 'BUTTON'
-    ) {
-      event.preventDefault();
-      startSession();
-      return;
-    }
-
-    if (!state.gameStarted || !state.isAcceptingInput) return;
-
-    const index = Number.parseInt(event.key, 10) - 1;
-    if (index >= 0 && index < COLORS.length) {
-      handleColorPick(COLORS[index]);
+    const idx = Number.parseInt(event.key, 10) - 1;
+    if (idx >= 0 && idx < COLORS.length) {
+      handlePadInput(COLORS[idx]);
     }
   });
 
-  // Initialize UI
+  // Initialize
   updateSoundUI();
   updateShapesUI();
-  resetGame();
-  animateLogoIntro(elements.brandLogo);
+  renderHome();
+}
+
+function escapeHtml(str) {
+  return String(str)
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;');
 }

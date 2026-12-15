@@ -5,384 +5,660 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
     <link rel="stylesheet" href="./styles.css" />
-    <title>pomic — Color Memory &amp; Emoji Chaos</title>
+    <title>pomic — Multiplayer Color Memory &amp; Emoji Mind-Games</title>
   </head>
   <body>
-    <main>
-      <div class="ambient-glow" aria-hidden="true"></div>
-      <div class="confetti-layer" aria-hidden="true"></div>
+    <div class="ambient-aura" aria-hidden="true"></div>
+    <div class="bg-grid" aria-hidden="true"></div>
+    <div class="confetti-layer" aria-hidden="true"></div>
 
-      <div class="game">
-        <header class="top-bar">
-          <div class="brand-header">
-            <img
-              src="./favicon.svg"
-              alt="pomic mascot"
-              class="brand-logo"
-              width="44"
-              height="44"
-            />
-            <div class="brand-copy">
-              <h1 class="brand-title">pomic</h1>
-              <span class="brand-badge">memory arcade</span>
+    <header class="app-header">
+      <button
+        type="button"
+        id="brand-home-btn"
+        class="brand-button"
+        aria-label="pomic home"
+      >
+        <img
+          src="./favicon.svg"
+          alt=""
+          class="brand-logo"
+          width="42"
+          height="42"
+        />
+        <span class="brand-wordmark">pomic</span>
+        <span class="brand-tag">Party Edition</span>
+      </button>
+
+      <div class="header-tools" role="group" aria-label="Preferences and rules">
+        <button
+          id="shapes-toggle"
+          class="tool-btn"
+          type="button"
+          aria-pressed="false"
+          aria-label="Toggle colorblind shape emblems"
+        >
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 24 24"
+            width="18"
+            height="18"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <polygon points="12 3 19 10 12 17 5 10 12 3" />
+            <circle cx="17.5" cy="17.5" r="3.5" />
+          </svg>
+          <span class="tool-label">Shapes</span>
+        </button>
+
+        <button
+          id="sound-toggle"
+          class="tool-btn"
+          type="button"
+          aria-pressed="true"
+          aria-label="Sound on (press M to mute)"
+        >
+          <svg
+            class="icon-sound-on"
+            aria-hidden="true"
+            viewBox="0 0 24 24"
+            width="18"
+            height="18"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+            <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+            <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
+          </svg>
+          <svg
+            class="icon-sound-off"
+            aria-hidden="true"
+            viewBox="0 0 24 24"
+            width="18"
+            height="18"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+            <line x1="22" y1="9" x2="16" y2="15" />
+            <line x1="16" y1="9" x2="22" y2="15" />
+          </svg>
+          <span class="tool-label">Sound</span>
+        </button>
+
+        <button
+          id="help-button"
+          class="tool-btn"
+          type="button"
+          aria-label="How to play"
+        >
+          <span aria-hidden="true" class="help-q">?</span>
+          <span class="tool-label">Rules</span>
+        </button>
+      </div>
+    </header>
+
+    <main class="app-shell">
+      <!-- ==================== ACT 1: HERO HUB ==================== -->
+      <section id="view-home" class="screen-view home-view">
+        <div class="hero-intro">
+          <div class="hero-gems" aria-hidden="true">
+            <span class="mini-gem red"></span>
+            <span class="mini-gem purple"></span>
+            <span class="mini-gem green"></span>
+            <span class="mini-gem blue"></span>
+            <span class="mini-gem orange"></span>
+          </div>
+
+          <h1 id="home-heading" class="hero-title" tabindex="-1">
+            Remember the colors.<br />
+            <span class="hero-gradient-text">Outsmart the emojis.</span>
+          </h1>
+          <p class="hero-lead">
+            A vibrant memory &amp; mind-games showdown for 1 to 4 players. Race
+            seeded rounds together or plant sneaky emoji traps to bamboozle your
+            friends.
+          </p>
+        </div>
+
+        <div class="hub-bento">
+          <!-- Featured Multiplayer Card -->
+          <article class="bento-card featured-party-card">
+            <div class="bento-top">
+              <span class="pill-chip party-chip">2–4 Players · Local &amp; Synced</span>
+              <div class="avatar-cluster" aria-hidden="true">
+                <span>🦊</span><span>👾</span><span>🦄</span><span>🐸</span>
+              </div>
+            </div>
+
+            <div class="bento-copy">
+              <h2>Party Multiplayer</h2>
+              <p>
+                Compete in <strong>Fair Showdown</strong> for speed &amp; streak
+                multipliers, or play <strong>Trickster Duel</strong> where you
+                extend the chain and plant emoji decoys for the next player!
+              </p>
+            </div>
+
+            <button type="button" id="btn-go-party" class="btn-primary btn-lg">
+              Create Party Lobby
+              <span aria-hidden="true">→</span>
+            </button>
+          </article>
+
+          <!-- Solo Arcade Card -->
+          <article class="bento-card solo-card">
+            <div class="bento-top">
+              <span class="pill-chip solo-chip">1 Player</span>
+              <span class="best-score-chip">
+                🏆 Best: <strong id="home-solo-best">0</strong>
+              </span>
+            </div>
+
+            <div class="bento-copy">
+              <h2>Solo Arcade</h2>
+              <p>
+                3 ❤️ lives, rising speeds, combo multipliers, and earnable Peek
+                replays. How high can you climb?
+              </p>
+            </div>
+
+            <button type="button" id="btn-go-solo" class="btn-secondary btn-lg">
+              Play Solo Run
+              <span aria-hidden="true">⚡</span>
+            </button>
+          </article>
+
+          <!-- Join / Match Code Card -->
+          <article class="bento-card code-card">
+            <div class="bento-top">
+              <span class="pill-chip code-chip">Multi-Tab &amp; Seed Sync</span>
+            </div>
+
+            <div class="bento-copy">
+              <h2>Join via Room Code</h2>
+              <p>
+                Enter a 4-character code to sync live across tabs or play the
+                exact same seeded match across devices.
+              </p>
+            </div>
+
+            <form id="join-code-form" class="code-join-form" action="#" novalidate>
+              <div class="code-input-group">
+                <label for="join-code-input" class="code-input-label">
+                  4-Character Room Code
+                </label>
+                <div class="code-input-row">
+                  <input
+                    type="text"
+                    id="join-code-input"
+                    name="room_code"
+                    maxlength="4"
+                    placeholder="K7M2"
+                    autocomplete="off"
+                    autocorrect="off"
+                    autocapitalize="characters"
+                    spellcheck="false"
+                    enterkeyhint="go"
+                    aria-describedby="join-code-error"
+                  />
+                  <button type="submit" class="btn-accent">Join</button>
+                </div>
+                <p
+                  id="join-code-error"
+                  class="field-error"
+                  aria-live="polite"
+                ></p>
+              </div>
+            </form>
+          </article>
+        </div>
+      </section>
+
+      <!-- ==================== ACT 2: PARTY LOBBY ==================== -->
+      <section id="view-lobby" class="screen-view lobby-view" hidden>
+        <div class="lobby-header-card">
+          <div>
+            <span class="eyebrow">Party Setup</span>
+            <h1 id="lobby-heading" tabindex="-1">Gather Your Crew</h1>
+          </div>
+
+          <div class="room-ticket">
+            <div class="room-ticket-main">
+              <span class="ticket-label">Room / Seed Code</span>
+              <strong id="room-code-display" class="ticket-code">K7M2</strong>
+              <span id="sync-status-pill" class="sync-pill">
+                Seeded Match Code Ready
+              </span>
+            </div>
+            <div class="room-ticket-actions">
+              <button type="button" id="btn-copy-code" class="btn-ghost-sm">
+                Copy Code
+              </button>
+              <button
+                type="button"
+                id="btn-reroll-code"
+                class="btn-ghost-sm"
+                aria-label="Generate new room code"
+              >
+                New Code
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div class="lobby-section">
+          <div class="section-heading-row">
+            <h2>Players (2–4)</h2>
+            <span class="section-hint">Click any avatar to switch character</span>
+          </div>
+
+          <div class="roster-grid-wrap">
+            <div id="lobby-roster" class="roster-grid"></div>
+            <button type="button" id="btn-add-player" class="add-player-card">
+              <span class="add-plus" aria-hidden="true">+</span>
+              <span>Add Player</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="lobby-rules-row">
+          <fieldset class="format-fieldset">
+            <legend>Choose Game Mode</legend>
+            <div class="format-cards">
+              <div class="radio-card">
+                <input
+                  type="radio"
+                  id="fmt-showdown"
+                  name="match-format"
+                  value="showdown"
+                  class="visually-hidden"
+                  checked
+                />
+                <label for="fmt-showdown" class="radio-card-label">
+                  <span class="radio-card-head">
+                    <strong>🏆 Fair Showdown</strong>
+                    <span class="mini-tag">Points Race</span>
+                  </span>
+                  <span class="radio-card-desc">
+                    Equal-difficulty seeded sequences every round. Fast recall
+                    and streaks multiply your score!
+                  </span>
+                </label>
+              </div>
+
+              <div class="radio-card">
+                <input
+                  type="radio"
+                  id="fmt-trickster"
+                  name="match-format"
+                  value="trickster"
+                  class="visually-hidden"
+                />
+                <label for="fmt-trickster" class="radio-card-label">
+                  <span class="radio-card-head">
+                    <strong>🎭 Trickster Duel</strong>
+                    <span class="mini-tag sabotage-tag">Pass &amp; Sabotage</span>
+                  </span>
+                  <span class="radio-card-desc">
+                    2 ❤️ lives each. Repeat the shared chain, add 1 new color,
+                    and plant a sneaky emoji decoy for the next player!
+                  </span>
+                </label>
+              </div>
+            </div>
+          </fieldset>
+
+          <fieldset id="rounds-fieldset" class="rounds-fieldset">
+            <legend>Match Length</legend>
+            <div class="rounds-pills">
+              <div class="pill-radio">
+                <input
+                  type="radio"
+                  id="rounds-3"
+                  name="round-count"
+                  value="3"
+                  class="visually-hidden"
+                  checked
+                />
+                <label for="rounds-3">3 Rounds · Quick</label>
+              </div>
+              <div class="pill-radio">
+                <input
+                  type="radio"
+                  id="rounds-5"
+                  name="round-count"
+                  value="5"
+                  class="visually-hidden"
+                />
+                <label for="rounds-5">5 Rounds · Championship</label>
+              </div>
+            </div>
+          </fieldset>
+        </div>
+
+        <div class="lobby-footer">
+          <button type="button" id="btn-lobby-back" class="btn-secondary">
+            ← Back
+          </button>
+          <button type="button" id="btn-launch-match" class="btn-primary btn-lg">
+            Launch Party Match
+            <span aria-hidden="true">🚀</span>
+          </button>
+        </div>
+      </section>
+
+      <!-- ==================== ACT 3 & 4: JEWEL ARENA ==================== -->
+      <section id="view-arena" class="screen-view arena-view" hidden>
+        <h1 id="arena-heading" class="visually-hidden" tabindex="-1">
+          pomic Game Arena
+        </h1>
+
+        <div class="arena-topbar">
+          <button type="button" id="btn-arena-exit" class="btn-ghost-sm">
+            ← Exit Match
+          </button>
+
+          <div class="arena-badges">
+            <span id="arena-round-badge" class="round-pill">Round 1 of 3</span>
+            <span id="arena-streak-badge" class="streak-pill" hidden>
+              🔥 2 Streak · ×2
+            </span>
+          </div>
+        </div>
+
+        <!-- Live Rivals Scoreboard -->
+        <div
+          id="arena-scoreboard"
+          class="rivals-strip"
+          aria-label="Live scoreboard"
+        ></div>
+
+        <!-- Main Theater Stage -->
+        <div id="arena-stage-card" class="arena-stage-card">
+          <!-- Act 3: Turn Spotlight Handoff Overlay -->
+          <div id="handoff-overlay" class="handoff-overlay" hidden>
+            <div class="handoff-card">
+              <div
+                id="handoff-avatar"
+                class="handoff-avatar"
+                aria-hidden="true"
+              >
+                🦊
+              </div>
+              <span class="eyebrow">Pass the Spotlight</span>
+              <h2 id="handoff-title">Player 1's Turn!</h2>
+              <p id="handoff-subtitle">Round 1 of 3 · 3 colors to master</p>
+              <button
+                type="button"
+                id="btn-turn-ready"
+                class="btn-primary btn-lg"
+              >
+                I'm Ready!
+                <span class="btn-key-hint" aria-hidden="true">Space</span>
+              </button>
             </div>
           </div>
 
-          <div class="toolbar" role="group" aria-label="Game preferences and help">
-            <button
-              id="shapes-toggle"
-              class="icon-btn"
-              type="button"
-              aria-pressed="false"
-              aria-label="Toggle colorblind shape symbols"
-            >
-              <svg aria-hidden="true" viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                <polygon points="12 3 19 10 12 17 5 10 12 3" />
-                <circle cx="17.5" cy="17.5" r="3.5" />
-              </svg>
-            </button>
+          <!-- Act 4: Interactive Play Area -->
+          <div id="stage-play-area" class="stage-play-area">
+            <div class="prompt-banner" aria-live="polite">
+              <p id="arena-status" class="prompt-headline">
+                👀 Watch the glowing pads…
+              </p>
+              <p id="arena-substatus" class="prompt-subline">
+                Remember the colors — ignore the sneaky emojis!
+              </p>
+              <button
+                type="button"
+                id="btn-skip-trap"
+                class="btn-ghost-sm skip-trap-btn"
+                hidden
+              >
+                Skip Emoji Trap →
+              </button>
+            </div>
 
-            <button
-              id="sound-toggle"
-              class="icon-btn"
-              type="button"
-              aria-pressed="true"
-              aria-label="Sound on (press M to mute)"
-            >
-              <svg class="icon-sound-on" aria-hidden="true" viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
-                <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
-                <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
-              </svg>
-              <svg class="icon-sound-off" aria-hidden="true" viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
-                <line x1="22" y1="9" x2="16" y2="15" />
-                <line x1="16" y1="9" x2="22" y2="15" />
-              </svg>
-            </button>
+            <div class="timer-track" aria-hidden="true">
+              <div class="timer-fill"></div>
+            </div>
 
-            <button
-              id="help-button"
-              class="icon-btn"
-              type="button"
-              aria-label="How to play"
-            >
-              <span aria-hidden="true" class="help-glyph">?</span>
-            </button>
-          </div>
-        </header>
+            <!-- 5 Tactile 3D Jewel Launchpads -->
+            <div class="launchpad-row">
+              <div class="pad-slot">
+                <span
+                  class="pad-emoji"
+                  data-emoji-color="red"
+                  aria-hidden="true"
+                ></span>
+                <button
+                  type="button"
+                  class="jewel-pad red"
+                  data-color="red"
+                  aria-label="Ruby Red (Key 1)"
+                  disabled
+                >
+                  <span class="pad-gloss" aria-hidden="true"></span>
+                  <span class="pad-shape" aria-hidden="true">●</span>
+                  <span class="pad-footer" aria-hidden="true">
+                    <span class="pad-name">Ruby</span>
+                    <kbd class="pad-key">1</kbd>
+                  </span>
+                </button>
+              </div>
 
-        <div class="mode-switcher" role="group" aria-label="Game mode">
-          <button
-            type="button"
-            class="mode-btn active"
-            data-mode="arcade"
-            aria-pressed="true"
-          >
-            Arcade
-          </button>
-          <button
-            type="button"
-            class="mode-btn"
-            data-mode="endless"
-            aria-pressed="false"
-          >
-            Endless
-          </button>
-          <button
-            type="button"
-            class="mode-btn"
-            data-mode="zen"
-            aria-pressed="false"
-          >
-            Zen
-          </button>
-        </div>
+              <div class="pad-slot">
+                <span
+                  class="pad-emoji"
+                  data-emoji-color="purple"
+                  aria-hidden="true"
+                ></span>
+                <button
+                  type="button"
+                  class="jewel-pad purple"
+                  data-color="purple"
+                  aria-label="Violet Purple (Key 2)"
+                  disabled
+                >
+                  <span class="pad-gloss" aria-hidden="true"></span>
+                  <span class="pad-shape" aria-hidden="true">◆</span>
+                  <span class="pad-footer" aria-hidden="true">
+                    <span class="pad-name">Violet</span>
+                    <kbd class="pad-key">2</kbd>
+                  </span>
+                </button>
+              </div>
 
-        <div
-          class="difficulty-group"
-          role="group"
-          aria-label="Zen difficulty"
-          hidden
-        >
-          <button
-            type="button"
-            class="diff-btn active"
-            data-difficulty="easy"
-            aria-pressed="true"
-          >
-            Easy · 3
-          </button>
-          <button
-            type="button"
-            class="diff-btn"
-            data-difficulty="medium"
-            aria-pressed="false"
-          >
-            Medium · 5
-          </button>
-          <button
-            type="button"
-            class="diff-btn"
-            data-difficulty="hard"
-            aria-pressed="false"
-          >
-            Hard · 7
-          </button>
-        </div>
+              <div class="pad-slot">
+                <span
+                  class="pad-emoji"
+                  data-emoji-color="green"
+                  aria-hidden="true"
+                ></span>
+                <button
+                  type="button"
+                  class="jewel-pad green"
+                  data-color="green"
+                  aria-label="Emerald Green (Key 3)"
+                  disabled
+                >
+                  <span class="pad-gloss" aria-hidden="true"></span>
+                  <span class="pad-shape" aria-hidden="true">▲</span>
+                  <span class="pad-footer" aria-hidden="true">
+                    <span class="pad-name">Emerald</span>
+                    <kbd class="pad-key">3</kbd>
+                  </span>
+                </button>
+              </div>
 
-        <div class="game-stats">
-          <div class="stat-pill score-pill">
-            <span class="stat-label">score</span>
-            <span class="score-number">0</span>
-            <span class="score-delta" aria-hidden="true"></span>
-          </div>
+              <div class="pad-slot">
+                <span
+                  class="pad-emoji"
+                  data-emoji-color="blue"
+                  aria-hidden="true"
+                ></span>
+                <button
+                  type="button"
+                  class="jewel-pad blue"
+                  data-color="blue"
+                  aria-label="Azure Blue (Key 4)"
+                  disabled
+                >
+                  <span class="pad-gloss" aria-hidden="true"></span>
+                  <span class="pad-shape" aria-hidden="true">■</span>
+                  <span class="pad-footer" aria-hidden="true">
+                    <span class="pad-name">Azure</span>
+                    <kbd class="pad-key">4</kbd>
+                  </span>
+                </button>
+              </div>
 
-          <div class="stat-pill">
-            <span class="stat-label">best</span>
-            <span class="best-number">0</span>
-          </div>
+              <div class="pad-slot">
+                <span
+                  class="pad-emoji"
+                  data-emoji-color="orange"
+                  aria-hidden="true"
+                ></span>
+                <button
+                  type="button"
+                  class="jewel-pad orange"
+                  data-color="orange"
+                  aria-label="Amber Orange (Key 5)"
+                  disabled
+                >
+                  <span class="pad-gloss" aria-hidden="true"></span>
+                  <span class="pad-shape" aria-hidden="true">★</span>
+                  <span class="pad-footer" aria-hidden="true">
+                    <span class="pad-name">Amber</span>
+                    <kbd class="pad-key">5</kbd>
+                  </span>
+                </button>
+              </div>
+            </div>
 
-          <div class="stat-pill level-pill">
-            <span class="level-text">LVL 1</span>
-          </div>
+            <div class="stage-bottom-bar">
+              <div
+                id="progress-track"
+                class="progress-track"
+                aria-label="Sequence progress"
+              ></div>
 
-          <div class="stat-pill streak-pill" hidden>
-            <span class="streak-text">🔥 2</span>
-          </div>
-
-          <div
-            class="lives-bar"
-            role="img"
-            aria-label="3 of 3 lives remaining"
-          ></div>
-        </div>
-
-        <p class="game-status" aria-live="polite">
-          3 lives, rising levels, speed &amp; streak multipliers!
-        </p>
-
-        <div class="timer-track" aria-hidden="true">
-          <div class="timer-fill"></div>
-        </div>
-
-        <div class="game-colors">
-          <div class="color-button">
-            <button
-              class="color red"
-              type="button"
-              data-color="red"
-              aria-label="Red (Key 1)"
-              disabled
-            >
-              <span class="color-shape" aria-hidden="true">●</span>
-              <span class="color-key" aria-hidden="true">1</span>
-            </button>
-            <span class="emoji" data-emoji-color="red" aria-hidden="true"></span>
-          </div>
-
-          <div class="color-button">
-            <button
-              class="color purple"
-              type="button"
-              data-color="purple"
-              aria-label="Purple (Key 2)"
-              disabled
-            >
-              <span class="color-shape" aria-hidden="true">◆</span>
-              <span class="color-key" aria-hidden="true">2</span>
-            </button>
-            <span
-              class="emoji"
-              data-emoji-color="purple"
-              aria-hidden="true"
-            ></span>
-          </div>
-
-          <div class="color-button">
-            <button
-              class="color green"
-              type="button"
-              data-color="green"
-              aria-label="Green (Key 3)"
-              disabled
-            >
-              <span class="color-shape" aria-hidden="true">▲</span>
-              <span class="color-key" aria-hidden="true">3</span>
-            </button>
-            <span
-              class="emoji"
-              data-emoji-color="green"
-              aria-hidden="true"
-            ></span>
-          </div>
-
-          <div class="color-button">
-            <button
-              class="color blue"
-              type="button"
-              data-color="blue"
-              aria-label="Blue (Key 4)"
-              disabled
-            >
-              <span class="color-shape" aria-hidden="true">■</span>
-              <span class="color-key" aria-hidden="true">4</span>
-            </button>
-            <span
-              class="emoji"
-              data-emoji-color="blue"
-              aria-hidden="true"
-            ></span>
-          </div>
-
-          <div class="color-button">
-            <button
-              class="color orange"
-              type="button"
-              data-color="orange"
-              aria-label="Orange (Key 5)"
-              disabled
-            >
-              <span class="color-shape" aria-hidden="true">★</span>
-              <span class="color-key" aria-hidden="true">5</span>
-            </button>
-            <span
-              class="emoji"
-              data-emoji-color="orange"
-              aria-hidden="true"
-            ></span>
+              <button
+                type="button"
+                id="btn-peek"
+                class="peek-pill-btn"
+                aria-label="Replay sequence (Key P)"
+                disabled
+              >
+                <span aria-hidden="true">👁️</span>
+                <span>Peek</span>
+                <span id="peek-count" class="peek-badge">1</span>
+              </button>
+            </div>
           </div>
         </div>
+      </section>
 
-        <div class="progress-row">
-          <div class="progress-dots" aria-label="Sequence progress"></div>
-          <button
-            type="button"
-            class="peek-btn"
-            aria-label="Replay current color sequence (Key P)"
-            disabled
-          >
-            <span aria-hidden="true">👁️</span>
-            <span>Peek</span>
-            <span class="peek-count">1</span>
+      <!-- ==================== ACT 5: VICTORY PODIUM ==================== -->
+      <section id="view-podium" class="screen-view podium-view" hidden>
+        <div class="podium-hero">
+          <span class="eyebrow">Match Finale</span>
+          <h1 id="podium-heading" tabindex="-1">Player 1 Takes the Crown!</h1>
+          <p id="podium-subtitle">Completed 3 rounds in Room K7M2</p>
+        </div>
+
+        <div id="podium-grid" class="podium-grid"></div>
+
+        <div class="podium-actions">
+          <button type="button" id="btn-rematch" class="btn-primary btn-lg">
+            Play Rematch
+            <span aria-hidden="true">🔥</span>
+          </button>
+          <button type="button" id="btn-podium-lobby" class="btn-secondary">
+            Edit Party Lobby
+          </button>
+          <button type="button" id="btn-podium-home" class="btn-ghost-sm">
+            Home
           </button>
         </div>
-
-        <div class="game-buttons">
-          <button class="start" type="button">Start</button>
-          <button class="reset" type="button" disabled>Reset</button>
-        </div>
-
-        <p class="shortcut-hint" aria-hidden="true">
-          Keys <kbd>1</kbd>–<kbd>5</kbd> pick colors · <kbd>P</kbd> peek ·
-          <kbd>M</kbd> sound · <kbd>?</kbd> rules
-        </p>
-      </div>
+      </section>
     </main>
 
-    <!-- How to Play Modal -->
+    <!-- How to Play Native Modal Dialog -->
     <dialog id="help-dialog" closedby="any" aria-labelledby="help-title">
       <div class="dialog-body">
         <div class="dialog-header">
           <h1 id="help-title">How to Play pomic</h1>
           <button
             type="button"
-            class="icon-btn dialog-x"
+            class="tool-btn dialog-close-x"
             data-close-dialog
-            aria-label="Close how to play"
+            aria-label="Close rules"
           >
             ✕
           </button>
         </div>
 
-        <ol class="rules-list">
+        <ol class="rules-steps">
           <li>
-            <strong>Watch the glowing orbs:</strong> Remember the exact order of
+            <strong>Watch the Jewel Pads:</strong> Memorize the order of
             <em>colors</em> that light up and chime.
           </li>
           <li>
-            <strong>Ignore the sneaky emojis:</strong> Emojis pop up over random
-            orbs to trick your eyes — don't fall for them!
+            <strong>Ignore the Emoji Decoys:</strong> Sneaky comic emojis pop up
+            over different pads to trick your eyes!
           </li>
           <li>
-            <strong>Repeat the sequence:</strong> Click the orbs (or press keys
-            <kbd>1</kbd>–<kbd>5</kbd>) in order. Need a refresher? Use
-            <strong>👁️ Peek</strong>!
+            <strong>Repeat Fast for Bonuses:</strong> Click the pads (or press
+            keys <kbd>1</kbd>–<kbd>5</kbd>) before the ⚡ Speed Bonus gauge
+            drains. Press <kbd>P</kbd> to use a <strong>👁️ Peek</strong> replay!
           </li>
         </ol>
 
-        <div class="modes-explainer">
-          <div class="mode-card">
-            <strong>Arcade</strong>
-            <span>3 ❤️ lives, rising speed, combo multipliers &amp; ⚡ speed bonus. Earn extra Peeks &amp; Hearts on hot streaks!</span>
+        <div class="dialog-modes">
+          <div class="dialog-mode-box">
+            <strong>🏆 Fair Showdown (2–4 Players)</strong>
+            <p>
+              Everyone faces equal-difficulty seeded rounds. Speed bonuses and
+              streak multipliers crown the champion!
+            </p>
           </div>
-          <div class="mode-card">
-            <strong>Endless</strong>
-            <span>One continuous chain that grows by +1 color every round while emojis try to break your focus.</span>
+          <div class="dialog-mode-box">
+            <strong>🎭 Trickster Duel (2–4 Players)</strong>
+            <p>
+              Co-author one growing color chain! Repeat it, add 1 new color, and
+              plant an emoji decoy trap for the next player. Last brain standing
+              wins!
+            </p>
           </div>
-          <div class="mode-card">
-            <strong>Zen</strong>
-            <span>Relaxed practice at Easy, Medium, or Hard with unlimited Peeks and zero game-overs.</span>
+          <div class="dialog-mode-box">
+            <strong>🔗 Room / Seed Code</strong>
+            <p>
+              Share your 4-letter code across browser tabs for live score sync,
+              or across any two devices for identical tournament sequences.
+            </p>
           </div>
         </div>
 
-        <div class="dialog-actions">
+        <div class="dialog-footer">
           <button
             type="button"
-            class="dialog-primary"
+            class="btn-primary"
             data-close-dialog
             autofocus
           >
-            Let's Play!
-          </button>
-        </div>
-      </div>
-    </dialog>
-
-    <!-- Game Over Recap Modal -->
-    <dialog
-      id="gameover-dialog"
-      closedby="any"
-      aria-labelledby="gameover-title"
-    >
-      <div class="dialog-body gameover-body">
-        <span id="go-new-best" class="new-best-ribbon" hidden>
-          🏆 New Personal Best!
-        </span>
-        <h1 id="gameover-title">Run Complete!</h1>
-        <p id="gameover-subtitle" class="dialog-subtitle">
-          Out of hearts — awesome run!
-        </p>
-
-        <div class="recap-grid">
-          <div class="recap-tile">
-            <span class="recap-label">Final Score</span>
-            <span id="go-score" class="recap-value accent">0</span>
-          </div>
-          <div class="recap-tile">
-            <span class="recap-label">Best Score</span>
-            <span id="go-best" class="recap-value">0</span>
-          </div>
-          <div class="recap-tile">
-            <span id="go-level-label" class="recap-label">Level Reached</span>
-            <span id="go-level" class="recap-value">1</span>
-          </div>
-          <div class="recap-tile">
-            <span class="recap-label">Best Streak</span>
-            <span id="go-streak" class="recap-value">0</span>
-          </div>
-        </div>
-
-        <div class="dialog-actions">
-          <button type="button" id="play-again-btn" class="dialog-primary" autofocus>
-            Play Again
-          </button>
-          <button
-            type="button"
-            class="dialog-secondary"
-            data-close-dialog
-          >
-            Close
+            Got It — Let's Play!
           </button>
         </div>
       </div>

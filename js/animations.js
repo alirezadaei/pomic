@@ -4,24 +4,41 @@ import { COLOR_META, CONFETTI_COLORS, CONFETTI_EMOJIS } from './config.js';
 export const prefersReducedMotion = () =>
   window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-export function pickRandom(list) {
-  return list[Math.floor(Math.random() * list.length)];
+export function pickRandom(list, rng = Math.random) {
+  return list[Math.floor(rng() * list.length)];
 }
 
-export function animateLogoIntro(logoEl) {
-  if (!logoEl || prefersReducedMotion()) return;
-  animate(
-    logoEl,
-    { scale: [0.55, 1], rotate: [-18, 0], opacity: [0, 1] },
-    { type: 'spring', stiffness: 260, damping: 18 }
-  );
+/**
+ * Transitions between main SPA screens using native View Transitions API
+ * with mandatory accessibility focus routing after completion.
+ */
+export function transitionToScreen(applyDomChange, focusTargetEl) {
+  const routeFocus = () => {
+    if (focusTargetEl && typeof focusTargetEl.focus === 'function') {
+      focusTargetEl.focus({ preventScroll: true });
+    }
+  };
+
+  if (!document.startViewTransition || prefersReducedMotion()) {
+    applyDomChange();
+    routeFocus();
+    return;
+  }
+
+  const transition = document.startViewTransition(() => {
+    applyDomChange();
+  });
+
+  transition.finished.finally(() => {
+    routeFocus();
+  });
 }
 
 export function animateLogoBeat(logoEl) {
   if (!logoEl || prefersReducedMotion()) return;
   animate(
     logoEl,
-    { scale: [1, 1.12, 1], rotate: [0, -4, 4, 0] },
+    { scale: [1, 1.13, 1], rotate: [0, -5, 5, 0] },
     { duration: 0.28, ease: [0.22, 1, 0.36, 1] }
   );
 }
@@ -30,17 +47,8 @@ export function celebrateLogo(logoEl) {
   if (!logoEl || prefersReducedMotion()) return;
   animate(
     logoEl,
-    { scale: [1, 1.24, 1.14, 1], rotate: [0, -15, 14, -6, 0] },
-    { duration: 0.72, ease: [0.22, 1, 0.36, 1] }
-  );
-}
-
-export function animateLogoDizzy(logoEl) {
-  if (!logoEl || prefersReducedMotion()) return;
-  animate(
-    logoEl,
-    { rotate: [0, -18, 16, -10, 6, 0], scale: [1, 0.92, 1] },
-    { duration: 0.54, ease: [0.22, 1, 0.36, 1] }
+    { scale: [1, 1.25, 1.12, 1], rotate: [0, -15, 14, -6, 0] },
+    { duration: 0.7, ease: [0.22, 1, 0.36, 1] }
   );
 }
 
@@ -48,8 +56,8 @@ export function animateColorActive(button) {
   if (!button || prefersReducedMotion()) return;
   animate(
     button,
-    { scaleX: [1, 1.17, 0.96, 1.09], scaleY: [1, 0.9, 1.1, 1.09] },
-    { duration: 0.36, ease: [0.22, 1, 0.36, 1] }
+    { scale: [1, 1.14, 1.07], y: [0, -6, -3] },
+    { duration: 0.32, ease: [0.22, 1, 0.36, 1] }
   );
 }
 
@@ -57,8 +65,8 @@ export function animateColorIdle(button) {
   if (!button || prefersReducedMotion()) return;
   animate(
     button,
-    { scaleX: 1, scaleY: 1 },
-    { type: 'spring', stiffness: 330, damping: 24 }
+    { scale: 1, y: 0 },
+    { type: 'spring', stiffness: 340, damping: 24 }
   );
 }
 
@@ -73,8 +81,8 @@ export function triggerRipple(button, color) {
 
   const controls = animate(
     ring,
-    { scale: [0.92, 1.65], opacity: [0.9, 0] },
-    { duration: 0.56, ease: [0.22, 1, 0.36, 1] }
+    { scale: [0.94, 1.55], opacity: [0.92, 0] },
+    { duration: 0.54, ease: [0.22, 1, 0.36, 1] }
   );
   controls.finished.then(() => ring.remove());
 }
@@ -88,12 +96,12 @@ export function animateEmojiShow(emojiEl) {
   animate(
     emojiEl,
     {
-      y: [20, -10, -2, -6],
-      scale: [0.35, 1.28, 0.96, 1.08],
-      rotate: [-16, 14, -8, 4],
-      opacity: [0, 1, 1, 1],
+      y: [18, -10, -4],
+      scale: [0.35, 1.24, 1],
+      rotate: [-14, 12, -4, 0],
+      opacity: [0, 1, 1],
     },
-    { duration: 0.46, ease: [0.22, 1, 0.36, 1] }
+    { duration: 0.42, ease: [0.22, 1, 0.36, 1] }
   );
 }
 
@@ -105,100 +113,65 @@ export function animateEmojiHide(emojiEl) {
   }
   animate(
     emojiEl,
-    { y: 16, scale: 0.45, rotate: 0, opacity: 0 },
-    { duration: 0.22, ease: [0.22, 1, 0.36, 1] }
+    { y: 12, scale: 0.45, opacity: 0 },
+    { duration: 0.2, ease: [0.22, 1, 0.36, 1] }
   );
 }
 
-export function animateCardCorrect(cardEl) {
-  if (!cardEl || prefersReducedMotion()) return;
+export function animateArenaFeedback(arenaEl, isCorrect) {
+  if (!arenaEl || prefersReducedMotion()) return;
+  if (isCorrect) {
+    animate(
+      arenaEl,
+      { y: [0, -8, 2, 0], scale: [1, 1.014, 1] },
+      { duration: 0.58, ease: [0.22, 1, 0.36, 1] }
+    );
+  } else {
+    animate(
+      arenaEl,
+      { x: [0, -10, 9, -6, 4, 0] },
+      { duration: 0.48, ease: [0.22, 1, 0.36, 1] }
+    );
+  }
+}
+
+export function animateProgressNode(nodeEl) {
+  if (!nodeEl || prefersReducedMotion()) return;
   animate(
-    cardEl,
-    { y: [0, -10, 3, -2, 0], scale: [1, 1.02, 0.996, 1.004, 1] },
-    { duration: 0.68, ease: [0.22, 1, 0.36, 1] }
+    nodeEl,
+    { scale: [0.6, 1.28, 1] },
+    { duration: 0.3, ease: [0.22, 1, 0.36, 1] }
   );
 }
 
-export function animateCardIncorrect(cardEl) {
-  if (!cardEl || prefersReducedMotion()) return;
-  animate(
-    cardEl,
-    {
-      x: [0, -11, 10, -7, 5, -2, 0],
-      rotate: [0, -1.1, 1.0, -0.6, 0.4, -0.2, 0],
-    },
-    { duration: 0.54, ease: [0.22, 1, 0.36, 1] }
-  );
-}
-
-export function animatePillPop(pillEl) {
-  if (!pillEl || prefersReducedMotion()) return;
-  animate(
-    pillEl,
-    { scale: [0.8, 1.08, 1], opacity: [0.6, 1, 1] },
-    { duration: 0.34, ease: [0.22, 1, 0.36, 1] }
-  );
-}
-
-export function animateProgressDot(dotEl) {
-  if (!dotEl || prefersReducedMotion()) return;
-  animate(
-    dotEl,
-    { scale: [0.55, 1.32, 1] },
-    { duration: 0.32, ease: [0.22, 1, 0.36, 1] }
-  );
-}
-
-export function animateHeartBreak(heartEl) {
-  if (!heartEl || prefersReducedMotion()) return;
-  animate(
-    heartEl,
-    { scale: [1, 1.35, 0.72, 0.9], rotate: [0, -16, 14, 0] },
-    { duration: 0.48, ease: [0.22, 1, 0.36, 1] }
-  );
-}
-
-export function showScoreDelta(deltaEl, text, isPositive) {
-  if (!deltaEl) return;
-  deltaEl.textContent = text;
-  deltaEl.classList.toggle('plus', isPositive);
-  deltaEl.classList.toggle('minus', !isPositive);
-
+export function showFloatingDelta(el, text, isPositive = true) {
+  if (!el) return;
+  el.textContent = text;
+  el.classList.toggle('plus', isPositive);
+  el.classList.toggle('minus', !isPositive);
   if (prefersReducedMotion()) return;
   animate(
-    deltaEl,
-    { y: [4, -30], scale: [0.82, 1.15, 1], opacity: [0, 1, 1, 0] },
+    el,
+    { y: [6, -24], scale: [0.85, 1.12, 1], opacity: [0, 1, 1, 0] },
     { duration: 0.95, ease: [0.22, 1, 0.36, 1] }
   );
 }
 
-export function setStatusMessage(statusEl, message) {
-  if (!statusEl) return;
-  statusEl.textContent = message;
-  if (prefersReducedMotion()) return;
-  animate(
-    statusEl,
-    { y: [5, 0], scale: [0.96, 1], opacity: [0.65, 1] },
-    { type: 'spring', stiffness: 340, damping: 24 }
-  );
-}
-
-export function launchConfetti(containerEl, count = 26) {
+export function launchConfetti(containerEl, count = 34) {
   if (!containerEl || prefersReducedMotion()) return;
 
   for (let i = 0; i < count; i++) {
     const piece = document.createElement('span');
-    piece.classList.add('confetti-piece');
+    piece.className = 'confetti-piece';
 
-    const isEmoji = i % 4 === 0;
-    if (isEmoji) {
+    if (i % 4 === 0) {
       piece.textContent = pickRandom(CONFETTI_EMOJIS);
     } else {
       piece.classList.add('confetti-dot');
       piece.style.backgroundColor = pickRandom(CONFETTI_COLORS);
       if (i % 2 === 1) {
         piece.style.borderRadius = '999px';
-        piece.style.width = '14px';
+        piece.style.width = '15px';
         piece.style.height = '6px';
       }
     }
@@ -206,24 +179,23 @@ export function launchConfetti(containerEl, count = 26) {
     containerEl.appendChild(piece);
 
     const angle = Math.random() * Math.PI * 2;
-    const distance = 95 + Math.random() * 220;
+    const distance = 110 + Math.random() * 260;
     const tx = Math.cos(angle) * distance;
-    const ty = Math.sin(angle) * distance - 40;
-    const rot = (Math.random() - 0.5) * 620;
-    const duration = 0.95 + Math.random() * 0.55;
+    const ty = Math.sin(angle) * distance - 50;
+    const rot = (Math.random() - 0.5) * 640;
+    const duration = 1.0 + Math.random() * 0.6;
 
     const controls = animate(
       piece,
       {
         x: [0, tx],
-        y: [0, ty, ty + 42],
-        scale: [0.45, 1.1, 0.85],
+        y: [0, ty, ty + 48],
+        scale: [0.45, 1.12, 0.85],
         rotate: [0, rot],
         opacity: [0, 1, 1, 0],
       },
       { duration, ease: [0.22, 1, 0.36, 1] }
     );
-
     controls.finished.then(() => piece.remove());
   }
 }
@@ -272,14 +244,11 @@ export async function closeTopLayer(dialog) {
 
 export function setupDialogEnhancements(dialog) {
   if (!dialog) return;
-
-  // Smooth exit on Esc / native cancel
   dialog.addEventListener('cancel', (event) => {
     event.preventDefault();
     closeTopLayer(dialog);
   });
 
-  // Fallback for closedby="any" light dismiss where unsupported (e.g. Safari)
   if (
     dialog.getAttribute('closedby') === 'any' &&
     !('closedBy' in HTMLDialogElement.prototype)

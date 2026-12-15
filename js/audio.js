@@ -64,7 +64,6 @@ export function createSoundEngine() {
 
     osc.connect(env);
     env.connect(audio.destination);
-
     osc.start(now);
     osc.stop(now + duration + 0.02);
 
@@ -74,7 +73,7 @@ export function createSoundEngine() {
       subOsc.type = 'sine';
       subOsc.frequency.setValueAtTime(freq * 2, now);
       subEnv.gain.setValueAtTime(0.0001, now);
-      subEnv.gain.linearRampToValueAtTime(gain * 0.28, now + 0.01);
+      subEnv.gain.linearRampToValueAtTime(gain * 0.26, now + 0.01);
       subEnv.gain.exponentialRampToValueAtTime(0.0001, now + duration * 0.65);
 
       subOsc.connect(subEnv);
@@ -85,9 +84,7 @@ export function createSoundEngine() {
   }
 
   return {
-    isMuted() {
-      return muted;
-    },
+    isMuted: () => muted,
 
     toggleMute() {
       muted = !muted;
@@ -113,30 +110,57 @@ export function createSoundEngine() {
         freq: meta.freq,
         type: 'triangle',
         duration: dur,
-        gain: 0.2,
+        gain: 0.21,
         harmonic: true,
       });
     },
 
     playEmojiPop() {
-      // Playful cheeky bubble pop
-      const base = 360 + Math.random() * 140;
+      const base = 370 + Math.random() * 150;
       playTone({
         freq: base,
         endFreq: base * 1.65,
         type: 'sine',
         duration: 0.11,
-        gain: 0.075,
+        gain: 0.08,
         harmonic: false,
+      });
+    },
+
+    playTrapPlant() {
+      playTone({
+        freq: 420,
+        endFreq: 690,
+        type: 'triangle',
+        duration: 0.14,
+        gain: 0.14,
+        harmonic: true,
+      });
+    },
+
+    playReady() {
+      playTone({
+        freq: 523.25,
+        type: 'triangle',
+        duration: 0.11,
+        gain: 0.13,
+        delay: 0,
+      });
+      playTone({
+        freq: 783.99,
+        type: 'triangle',
+        duration: 0.18,
+        gain: 0.15,
+        delay: 0.08,
       });
     },
 
     playUiTap() {
       playTone({
-        freq: 520,
-        endFreq: 620,
+        freq: 540,
+        endFreq: 640,
         type: 'sine',
-        duration: 0.07,
+        duration: 0.065,
         gain: 0.08,
         harmonic: false,
       });
@@ -155,23 +179,37 @@ export function createSoundEngine() {
         freq: 880,
         type: 'sine',
         duration: 0.18,
-        gain: 0.12,
+        gain: 0.13,
         delay: 0.09,
         harmonic: true,
       });
     },
 
-    playWin(isNewBest = false) {
-      const notes = isNewBest
+    playWin(extraBig = false) {
+      const notes = extraBig
         ? [523.25, 659.25, 783.99, 1046.5, 1318.5]
         : [523.25, 659.25, 783.99, 1046.5];
       notes.forEach((freq, idx) => {
         playTone({
           freq,
           type: 'triangle',
-          duration: idx === notes.length - 1 ? 0.34 : 0.16,
+          duration: idx === notes.length - 1 ? 0.34 : 0.15,
           gain: 0.16,
-          delay: idx * 0.065,
+          delay: idx * 0.062,
+          harmonic: true,
+        });
+      });
+    },
+
+    playPodiumFanfare() {
+      const chord = [523.25, 659.25, 783.99, 1046.5, 1318.5, 1567.98];
+      chord.forEach((freq, idx) => {
+        playTone({
+          freq,
+          type: 'triangle',
+          duration: idx === chord.length - 1 ? 0.55 : 0.18,
+          gain: 0.16,
+          delay: idx * 0.075,
           harmonic: true,
         });
       });
@@ -182,34 +220,19 @@ export function createSoundEngine() {
         freq: 250,
         endFreq: 145,
         type: 'sawtooth',
-        duration: 0.28,
+        duration: 0.26,
         gain: 0.11,
         delay: 0,
         harmonic: false,
       });
       playTone({
         freq: 190,
-        endFreq: 110,
+        endFreq: 112,
         type: 'triangle',
-        duration: 0.32,
+        duration: 0.3,
         gain: 0.13,
-        delay: 0.1,
+        delay: 0.09,
         harmonic: false,
-      });
-    },
-
-    playGameOver() {
-      const notes = [392.0, 349.23, 311.13, 261.63];
-      notes.forEach((freq, idx) => {
-        playTone({
-          freq,
-          endFreq: idx === notes.length - 1 ? freq * 0.88 : null,
-          type: 'triangle',
-          duration: idx === notes.length - 1 ? 0.45 : 0.18,
-          gain: 0.15,
-          delay: idx * 0.12,
-          harmonic: false,
-        });
       });
     },
   };
