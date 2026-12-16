@@ -131,11 +131,32 @@ export const WIN_QUIPS = [
 ];
 
 export const MISS_QUIPS = [
-  'Bamboozled! 🤪',
-  'The emoji got you! 😜',
-  'Plot twist! 🫠',
-  'Decoy worked! 👻',
-  'So close! 🎨',
+  'A goldfish just called—it wants its memory back 🐠',
+  'That emoji really had you fighting for your life 😭',
+  'Bold strategy clicking a jewel that never even glowed 💀',
+  'That high score is looking real safe today 🛋️',
+  'Zero progress unlocked. Honestly impressive 👏',
+  'Are we memorizing colors or just vibing randomly? 🎲',
+  'Plot twist: you are supposed to click the RIGHT one 🫠',
+  'Your streak just packed its bags and walked out 🧳',
+  'Even the decoy emoji feels kinda bad for you 😬',
+  'Nope! You are not getting past this level like that 🚧',
+  'Brain.exe has stopped responding 💤',
+  'Confidence: 100%. Accuracy: 0% 🎯',
+];
+
+export const LAST_HEART_ROASTS = [
+  'ONE heart left! Even my toaster is sweating for you 🍞',
+  'Final heart! One more slip and you are benched 🪑',
+  'Hanging by a thread… try actually watching this time 👀',
+  'Last life! Your score is officially on life support 🚑',
+];
+
+export const ELIMINATED_ROASTS = [
+  'All out of hearts! Pack it up, champ 📦',
+  'Knocked out! The emojis officially own you now 👻',
+  'Run over! Maybe warm up by counting to 3 first? 😭',
+  'Yeah, you are done here. No more points for you 🛑',
 ];
 
 export const CONFETTI_COLORS = [

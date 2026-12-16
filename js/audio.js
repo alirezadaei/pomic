@@ -215,25 +215,134 @@ export function createSoundEngine() {
       });
     },
 
-    playMiss() {
+    playRoast(isEliminated = false) {
+      const audio = ensureContext();
+      if (!audio) return;
+
+      const style = isEliminated ? 0 : Math.floor(Math.random() * 3);
+
+      // 0: Classic "Wah-Wah-Waaah-Waaaaah" Sad Trombone
+      if (style === 0) {
+        const notes = [
+          { freq: 293.66, dur: 0.24, delay: 0 },
+          { freq: 277.18, dur: 0.24, delay: 0.26 },
+          { freq: 261.63, dur: 0.24, delay: 0.52 },
+          { freq: 246.94, endFreq: 208, dur: 0.68, delay: 0.78, vibrato: true },
+        ];
+
+        notes.forEach((n) => {
+          const now = audio.currentTime + n.delay;
+          const osc = audio.createOscillator();
+          const filter = audio.createBiquadFilter();
+          const env = audio.createGain();
+
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(n.freq, now);
+          if (n.endFreq) {
+            osc.frequency.exponentialRampToValueAtTime(n.endFreq, now + n.dur);
+          }
+
+          if (n.vibrato) {
+            const lfo = audio.createOscillator();
+            const lfoGain = audio.createGain();
+            lfo.frequency.setValueAtTime(6.2, now);
+            lfoGain.gain.setValueAtTime(7.5, now);
+            lfo.connect(lfoGain);
+            lfoGain.connect(osc.frequency);
+            lfo.start(now);
+            lfo.stop(now + n.dur + 0.03);
+          }
+
+          filter.type = 'lowpass';
+          filter.frequency.setValueAtTime(980, now);
+          filter.frequency.exponentialRampToValueAtTime(420, now + n.dur);
+
+          env.gain.setValueAtTime(0.0001, now);
+          env.gain.linearRampToValueAtTime(0.16, now + 0.025);
+          env.gain.setValueAtTime(0.14, now + n.dur * 0.72);
+          env.gain.exponentialRampToValueAtTime(0.0001, now + n.dur);
+
+          osc.connect(filter);
+          filter.connect(env);
+          env.connect(audio.destination);
+          osc.start(now);
+          osc.stop(now + n.dur + 0.04);
+        });
+        return;
+      }
+
+      // 1: Game-Show Double "ERRNT!" Buzzer + Cheeky Boing
+      if (style === 1) {
+        [0, 0.2].forEach((offset, idx) => {
+          const dur = idx === 0 ? 0.16 : 0.28;
+          const now = audio.currentTime + offset;
+          [138, 146].forEach((freq) => {
+            const osc = audio.createOscillator();
+            const filter = audio.createBiquadFilter();
+            const env = audio.createGain();
+            osc.type = 'sawtooth';
+            osc.frequency.setValueAtTime(freq, now);
+            filter.type = 'lowpass';
+            filter.frequency.setValueAtTime(680, now);
+            env.gain.setValueAtTime(0.0001, now);
+            env.gain.linearRampToValueAtTime(0.1, now + 0.015);
+            env.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+            osc.connect(filter);
+            filter.connect(env);
+            env.connect(audio.destination);
+            osc.start(now);
+            osc.stop(now + dur + 0.02);
+          });
+        });
+
+        // Cheeky spring boing right after
+        const boingStart = audio.currentTime + 0.52;
+        const bOsc = audio.createOscillator();
+        const bEnv = audio.createGain();
+        bOsc.type = 'sine';
+        bOsc.frequency.setValueAtTime(220, boingStart);
+        bOsc.frequency.exponentialRampToValueAtTime(420, boingStart + 0.1);
+        bOsc.frequency.exponentialRampToValueAtTime(175, boingStart + 0.32);
+        bEnv.gain.setValueAtTime(0.0001, boingStart);
+        bEnv.gain.linearRampToValueAtTime(0.16, boingStart + 0.02);
+        bEnv.gain.exponentialRampToValueAtTime(0.0001, boingStart + 0.34);
+        bOsc.connect(bEnv);
+        bEnv.connect(audio.destination);
+        bOsc.start(boingStart);
+        bOsc.stop(boingStart + 0.36);
+        return;
+      }
+
+      // 2: Cartoon Slide-Whistle Crash + Hollow Bonk
+      const now = audio.currentTime;
+      const whistle = audio.createOscillator();
+      const wEnv = audio.createGain();
+      whistle.type = 'sine';
+      whistle.frequency.setValueAtTime(640, now);
+      whistle.frequency.exponentialRampToValueAtTime(790, now + 0.09);
+      whistle.frequency.exponentialRampToValueAtTime(165, now + 0.52);
+      wEnv.gain.setValueAtTime(0.0001, now);
+      wEnv.gain.linearRampToValueAtTime(0.15, now + 0.02);
+      wEnv.gain.exponentialRampToValueAtTime(0.0001, now + 0.54);
+      whistle.connect(wEnv);
+      wEnv.connect(audio.destination);
+      whistle.start(now);
+      whistle.stop(now + 0.56);
+
+      // Comedic low bonk at landing
       playTone({
-        freq: 250,
-        endFreq: 145,
-        type: 'sawtooth',
-        duration: 0.26,
-        gain: 0.11,
-        delay: 0,
-        harmonic: false,
-      });
-      playTone({
-        freq: 190,
-        endFreq: 112,
+        freq: 195,
+        endFreq: 95,
         type: 'triangle',
-        duration: 0.3,
-        gain: 0.13,
-        delay: 0.09,
+        duration: 0.2,
+        gain: 0.22,
+        delay: 0.52,
         harmonic: false,
       });
+    },
+
+    playMiss() {
+      this.playRoast(false);
     },
   };
 }

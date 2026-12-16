@@ -144,6 +144,86 @@ export function animateProgressNode(nodeEl) {
   );
 }
 
+export function animateHeartBreak(heartEl) {
+  if (!heartEl || prefersReducedMotion()) return;
+
+  // Shatter recoil on the newly cracked heart
+  animate(
+    heartEl,
+    { scale: [1.45, 0.62, 1.12, 1], rotate: [0, -18, 16, -6, 0] },
+    { duration: 0.52, ease: [0.22, 1, 0.36, 1] }
+  );
+
+  // Radial crystal shard explosion + shockwave ring from the heart's center
+  const rect = heartEl.getBoundingClientRect();
+  if (!rect.width && !rect.height) return;
+
+  const cx = rect.left + rect.width / 2;
+  const cy = rect.top + rect.height / 2;
+
+  const layer = document.createElement('div');
+  layer.className = 'heart-explosion-layer';
+  document.body.appendChild(layer);
+
+  // Shockwave ring
+  const wave = document.createElement('span');
+  wave.className = 'heart-explosion-wave';
+  wave.style.left = `${cx}px`;
+  wave.style.top = `${cy}px`;
+  layer.appendChild(wave);
+
+  animate(
+    wave,
+    { scale: [0.4, 2.7], opacity: [0.95, 0] },
+    { duration: 0.48, ease: [0.22, 1, 0.36, 1] }
+  );
+
+  // Exploding ruby crystal shards & sparks
+  const shardColors = ['#ff2e63', '#ff7aa2', '#ffd43b', '#ffffff', '#c41040'];
+  const shardCount = 16;
+  const animations = [];
+
+  for (let i = 0; i < shardCount; i++) {
+    const shard = document.createElement('span');
+    shard.className = i % 4 === 0 ? 'heart-spark' : 'heart-shard';
+    shard.style.left = `${cx}px`;
+    shard.style.top = `${cy}px`;
+
+    if (i % 4 === 0) {
+      shard.textContent = i % 8 === 0 ? '💔' : '✦';
+    } else {
+      shard.style.backgroundColor = shardColors[i % shardColors.length];
+      const size = 5 + Math.random() * 6;
+      shard.style.width = `${size}px`;
+      shard.style.height = `${size}px`;
+    }
+
+    layer.appendChild(shard);
+
+    const angle = (Math.PI * 2 * i) / shardCount + (Math.random() - 0.5) * 0.35;
+    const dist = 34 + Math.random() * 56;
+    const dx = Math.cos(angle) * dist;
+    const dy = Math.sin(angle) * dist - 10;
+    const rot = (Math.random() - 0.5) * 520;
+    const dur = 0.52 + Math.random() * 0.24;
+
+    const ctrl = animate(
+      shard,
+      {
+        x: [0, dx, dx * 1.12],
+        y: [0, dy, dy + 24],
+        scale: [0.6, 1.2, 0.2],
+        rotate: [0, rot],
+        opacity: [1, 1, 0],
+      },
+      { duration: dur, ease: [0.22, 1, 0.36, 1] }
+    );
+    animations.push(ctrl.finished);
+  }
+
+  Promise.allSettled(animations).then(() => layer.remove());
+}
+
 export function showFloatingDelta(el, text, isPositive = true) {
   if (!el) return;
   el.textContent = text;

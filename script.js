@@ -1,4 +1,4 @@
-import { createPomicApp } from './js/game.js';
+import { createPomicApp } from './js/game.js?v=7';
 
 document.addEventListener('DOMContentLoaded', () => {
   const elements = {

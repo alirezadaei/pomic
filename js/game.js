@@ -3,7 +3,9 @@ import {
   COLOR_META,
   COLORS,
   DEFAULT_PLAYER_PRESETS,
+  ELIMINATED_ROASTS,
   EMOJIS,
+  LAST_HEART_ROASTS,
   MATCH_FORMATS,
   MISS_QUIPS,
   PLAYER_ACCENTS,
@@ -13,15 +15,16 @@ import {
   generateRoomCode,
   getRoundDifficulty,
   normalizeRoomCode,
-} from './config.js';
-import { createSoundEngine } from './audio.js';
-import { createRoomSync } from './room.js';
+} from './config.js?v=4';
+import { createSoundEngine } from './audio.js?v=4';
+import { createRoomSync } from './room.js?v=4';
 import {
   animateArenaFeedback,
   animateColorActive,
   animateColorIdle,
   animateEmojiHide,
   animateEmojiShow,
+  animateHeartBreak,
   animateLogoBeat,
   animateProgressNode,
   celebrateLogo,
@@ -32,7 +35,7 @@ import {
   showFloatingDelta,
   transitionToScreen,
   triggerRipple,
-} from './animations.js';
+} from './animations.js?v=4';
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -148,6 +151,7 @@ export function createPomicApp(elements) {
     players: [],
     activePlayerIdx: 0,
     round: 1,
+    attemptNumber: 0,
     phase: 'idle', // 'handoff' | 'watch' | 'repeat' | 'sabotage-color' | 'sabotage-trap' | 'feedback'
     token: 0,
     currentSequence: [],
@@ -262,7 +266,12 @@ export function createPomicApp(elements) {
 
   function updateShapesUI() {
     document.body.classList.toggle('show-shapes', state.showShapes);
-    elements.shapesToggle.setAttribute('aria-pressed', String(state.showShapes));
+    if (elements.shapesToggle) {
+      elements.shapesToggle.setAttribute(
+        'aria-pressed',
+        String(state.showShapes)
+      );
+    }
   }
 
   function setStageAura(hexColor = null) {
@@ -457,6 +466,7 @@ export function createPomicApp(elements) {
     state.players = buildMatchPlayers(isSolo);
     state.activePlayerIdx = 0;
     state.round = 1;
+    state.attemptNumber = 0;
     state.beatSoloBest = false;
     state.clickedColors = [];
     state.plantedTrap = null;
@@ -579,9 +589,46 @@ export function createPomicApp(elements) {
     }
   }
 
-  function renderScoreboard(deltaInfo = null) {
+  function renderHeartsHtml(lives, maxLives, idPrefix) {
+    const isCritical = lives === 1;
+    const hearts = Array.from({ length: maxLives }, (_, i) => {
+      const alive = i < lives;
+      const gradId = `heart-grad-${idPrefix}-${i}`;
+      if (alive) {
+        return `
+          <span class="heart-jewel is-alive${isCritical ? ' is-critical' : ''}" data-heart-idx="${i}" aria-hidden="true">
+            <svg viewBox="0 0 32 32" class="heart-svg">
+              <defs>
+                <linearGradient id="${gradId}" x1="18%" y1="10%" x2="84%" y2="90%">
+                  <stop offset="0%" stop-color="#ff7aa2" />
+                  <stop offset="48%" stop-color="#ff2e63" />
+                  <stop offset="100%" stop-color="#b5103d" />
+                </linearGradient>
+              </defs>
+              <path d="M16 28.6 C16 28.6 3.4 20.6 3.4 11.4 C3.4 6.7 7 3.4 11.3 3.4 C13.8 3.4 15.3 4.8 16 6.2 C16.7 4.8 18.2 3.4 20.7 3.4 C25 3.4 28.6 6.7 28.6 11.4 C28.6 20.6 16 28.6 16 28.6 Z" fill="url(#${gradId})" stroke="rgba(255,255,255,0.52)" stroke-width="1.6" stroke-linejoin="round" />
+              <path d="M16 24.4 C16 24.4 7.4 18.4 7.4 11.8 C7.4 9 9.5 7 11.9 7 C13.6 7 15 8.1 16 9.5 C17 8.1 18.4 7 20.1 7 C22.5 7 24.6 9 24.6 11.8 C24.6 18.4 16 24.4 16 24.4 Z" fill="rgba(255,255,255,0.16)" />
+              <ellipse cx="10.4" cy="9.6" rx="3.3" ry="1.8" transform="rotate(-28 10.4 9.6)" fill="rgba(255,255,255,0.58)" />
+            </svg>
+          </span>
+        `;
+      }
+      return `
+        <span class="heart-jewel is-lost" data-heart-idx="${i}" aria-hidden="true">
+          <svg viewBox="0 0 32 32" class="heart-svg">
+            <path d="M16 28.6 C16 28.6 3.4 20.6 3.4 11.4 C3.4 6.7 7 3.4 11.3 3.4 C13.8 3.4 15.3 4.8 16 6.2 C16.7 4.8 18.2 3.4 20.7 3.4 C25 3.4 28.6 6.7 28.6 11.4 C28.6 20.6 16 28.6 16 28.6 Z" fill="rgba(255,255,255,0.06)" stroke="rgba(255,255,255,0.22)" stroke-width="1.6" stroke-linejoin="round" />
+            <path d="M17.4 6.4 L14.4 13.6 L18 16.4 L14.6 24.6" fill="none" stroke="rgba(255,255,255,0.28)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+        </span>
+      `;
+    });
+
+    return `<div class="hearts-cluster" role="img" aria-label="${lives} of ${maxLives} lives remaining">${hearts.join('')}</div>`;
+  }
+
+  function renderScoreboard(deltaInfo = null, brokenHeartInfo = null) {
     elements.arenaScoreboard.innerHTML = '';
     const maxScore = Math.max(...state.players.map((p) => p.score), 0);
+    const isSolo = state.format === 'solo';
 
     state.players.forEach((p, idx) => {
       const pill = document.createElement('div');
@@ -590,6 +637,7 @@ export function createPomicApp(elements) {
 
       pill.className = [
         'rival-card',
+        isSolo ? 'is-solo' : '',
         isTurn ? 'is-turn' : '',
         p.eliminated ? 'is-out' : '',
       ]
@@ -602,42 +650,65 @@ export function createPomicApp(elements) {
         : '';
 
       let metaHtml = '';
-      if (state.format === 'solo') {
-        const hearts = Array.from({ length: p.maxLives }, (_, i) =>
-          i < p.lives ? '❤️' : '🖤'
-        ).join('');
-        metaHtml = `<span class="rival-sub">Best ${state.soloBest} · ${hearts}</span>`;
-      } else if (p.maxLives > 0) {
-        const hearts = p.eliminated
-          ? 'Out'
-          : Array.from({ length: p.maxLives }, (_, i) =>
-              i < p.lives ? '❤️' : '🖤'
-            ).join('');
-        metaHtml = `<span class="rival-sub">${hearts}</span>`;
-      } else if (isTurn) {
-        metaHtml = `<span class="rival-sub turn-tag">Up Now</span>`;
-      }
+      let heartsHtml = '';
 
-      pill.innerHTML = `
-        <div class="rival-avatar" aria-hidden="true">${p.avatar}</div>
-        <div class="rival-info">
-          <div class="rival-name-row">
-            <span class="rival-name">${escapeHtml(p.name)}</span>
-            ${crownHtml}
+      if (isSolo) {
+        heartsHtml = renderHeartsHtml(p.lives, p.maxLives, `solo`);
+        pill.innerHTML = `
+          <div class="solo-player-left">
+            <div class="rival-avatar" aria-hidden="true">${p.avatar}</div>
+            <div class="solo-best-block">
+              <span class="solo-best-label">Best</span>
+              <strong class="solo-best-value">${state.soloBest}</strong>
+            </div>
           </div>
-          ${metaHtml}
-        </div>
-        <div class="rival-score-wrap">
-          <span class="rival-score">${p.score}</span>
-          <span class="rival-delta" aria-hidden="true"></span>
-        </div>
-      `;
+          ${heartsHtml}
+          <div class="rival-score-wrap">
+            <span class="rival-score">${p.score}</span>
+            <span class="rival-delta" aria-hidden="true"></span>
+          </div>
+        `;
+      } else {
+        if (p.maxLives > 0) {
+          metaHtml = p.eliminated
+            ? `<span class="rival-sub out-tag">Eliminated</span>`
+            : isTurn
+              ? `<span class="rival-sub turn-tag">Up Now</span>`
+              : '';
+          heartsHtml = renderHeartsHtml(p.lives, p.maxLives, `p${idx}`);
+        } else if (isTurn) {
+          metaHtml = `<span class="rival-sub turn-tag">Up Now</span>`;
+        }
+
+        pill.innerHTML = `
+          <div class="rival-avatar" aria-hidden="true">${p.avatar}</div>
+          <div class="rival-info">
+            <div class="rival-name-row">
+              <span class="rival-name">${escapeHtml(p.name)}</span>
+              ${crownHtml}
+            </div>
+            ${metaHtml}
+          </div>
+          ${heartsHtml}
+          <div class="rival-score-wrap">
+            <span class="rival-score">${p.score}</span>
+            <span class="rival-delta" aria-hidden="true"></span>
+          </div>
+        `;
+      }
 
       elements.arenaScoreboard.appendChild(pill);
 
       if (deltaInfo && deltaInfo.playerIdx === idx) {
         const deltaEl = pill.querySelector('.rival-delta');
         showFloatingDelta(deltaEl, deltaInfo.text, deltaInfo.isPositive);
+      }
+
+      if (brokenHeartInfo && brokenHeartInfo.playerIdx === idx) {
+        const heartEl = pill.querySelector(
+          `.heart-jewel[data-heart-idx="${brokenHeartInfo.heartIdx}"]`
+        );
+        if (heartEl) animateHeartBreak(heartEl);
       }
     });
   }
@@ -684,9 +755,13 @@ export function createPomicApp(elements) {
     }
   }
 
-  function setStatusPrompt(headline, subline = '') {
+  function setStatusPrompt(headline, subline = '', { isRoast = false } = {}) {
     elements.arenaStatus.textContent = headline;
     elements.arenaSubstatus.textContent = subline;
+    const banner = elements.arenaStatus.closest('.prompt-banner');
+    if (banner) {
+      banner.classList.toggle('is-roast', isRoast);
+    }
   }
 
   // === Sequence & Distraction Generation ===
@@ -718,9 +793,9 @@ export function createPomicApp(elements) {
       return getRoundDifficulty(Math.max(1, seqLen - 1));
     }
 
-    // Showdown & Solo: deterministic per (roomCode, matchNumber, round, playerSlot)
+    // Showdown & Solo: deterministic per (roomCode, matchNumber, round, attempt, playerSlot)
     const rng = createSeededRng(
-      `${state.roomCode}-m${state.matchNumber}-r${state.round}-p${state.activePlayerIdx}`
+      `${state.roomCode}-m${state.matchNumber}-r${state.round}-a${state.attemptNumber}-p${state.activePlayerIdx}`
     );
     const settings = getRoundDifficulty(state.round);
     state.currentSequence = [];
@@ -825,7 +900,7 @@ export function createPomicApp(elements) {
     stopTurnTimer();
     clearPadsVisual();
     setStatusPrompt(
-      '👀 Watch the glowing pads…',
+      '👀 Watch the glowing jewels…',
       'Remember the colors — ignore the sneaky emojis!'
     );
 
@@ -883,7 +958,7 @@ export function createPomicApp(elements) {
     setPadsInteractive(true);
     setStatusPrompt(
       `🎯 ${getActivePlayer().name}, repeat the colors!`,
-      'Click the jewel pads in order or press keys 1–5'
+      'Click the jewels in order'
     );
     startTurnTimer(token, settings.turnTimeMs);
   }
@@ -1005,12 +1080,12 @@ export function createPomicApp(elements) {
       setPadsInteractive(true);
       setStatusPrompt(
         '😈 Trickster Time! Add 1 color to the chain',
-        `Tap any jewel pad to extend the sequence for ${nextRival.name}`
+        `Tap any jewel to extend the sequence for ${nextRival.name}`
       );
       return;
     }
 
-    await advanceAfterTurn();
+    await advanceAfterTurn(true);
   }
 
   async function handleSabotageAddColor(color) {
@@ -1039,7 +1114,7 @@ export function createPomicApp(elements) {
     if (elements.skipTrapBtn) elements.skipTrapBtn.hidden = false;
     setStatusPrompt(
       `🎭 Plant a sneaky emoji decoy for ${nextRival.name}!`,
-      'Tap a decoy pad where an emoji will pop on the final beat'
+      'Tap a decoy jewel where an emoji will pop on the final beat'
     );
   }
 
@@ -1087,51 +1162,103 @@ export function createPomicApp(elements) {
     player.streak = 0;
 
     renderProgressTrack({ animateLatest: true, wrongIndex: stepIndex });
-    sound.playMiss();
 
     const expectedPad = padMap[expectedColor];
     if (expectedPad) {
       expectedPad.classList.add('missed-target');
     }
 
+    let brokenHeartInfo = null;
     if (player.maxLives > 0) {
       player.lives = Math.max(0, player.lives - 1);
+      brokenHeartInfo = {
+        playerIdx: state.activePlayerIdx,
+        heartIdx: player.lives,
+      };
       if (player.lives <= 0) {
         player.eliminated = true;
       }
     }
 
+    // Score sting on mistakes so you can't keep stacking points after failing
+    let scorePenalty = 0;
+    if (state.format === 'solo' && player.score > 0) {
+      scorePenalty = Math.min(5, player.score);
+      player.score -= scorePenalty;
+    }
+
+    // Play comedic roast SFX (dramatic sad trombone on elimination, rotating comedy SFX otherwise)
+    sound.playRoast(player.eliminated);
+
     elements.arenaStageCard.classList.add('is-incorrect');
     animateArenaFeedback(elements.arenaStageCard, false);
 
     const expectedName = COLOR_META[expectedColor]?.label || expectedColor;
-    setStatusPrompt(
-      pickRandom(MISS_QUIPS),
-      `Step ${stepIndex + 1} needed ${expectedName}!`
-    );
+    let roastHeadline;
+    if (player.eliminated) {
+      roastHeadline = pickRandom(ELIMINATED_ROASTS);
+    } else if (player.maxLives > 0 && player.lives === 1) {
+      roastHeadline = pickRandom(LAST_HEART_ROASTS);
+    } else {
+      roastHeadline = pickRandom(MISS_QUIPS);
+    }
+
+    // Personalize roast in multiplayer
+    if (state.players.length > 1) {
+      roastHeadline = `${player.name}: ${roastHeadline}`;
+    }
+
+    let stingDetail = `Step ${stepIndex + 1} needed ${expectedName}`;
+    if (player.eliminated) {
+      stingDetail += ' · Run terminated — no more progress!';
+    } else if (state.format === 'solo') {
+      stingDetail +=
+        scorePenalty > 0
+          ? ` · -${scorePenalty} pts & stuck on Level ${state.round}!`
+          : ` · Stuck on Level ${state.round} — 0 pts!`;
+    } else {
+      stingDetail += ' · 0 pts & streak wiped!';
+    }
+
+    setStatusPrompt(roastHeadline, stingDetail, { isRoast: true });
+
+    const deltaInfo = {
+      playerIdx: state.activePlayerIdx,
+      text: player.eliminated
+        ? 'OUT! 💀'
+        : scorePenalty > 0
+          ? `-${scorePenalty} 💀`
+          : 'NOPE! 💀',
+      isPositive: false,
+    };
 
     renderArenaHeader();
-    renderScoreboard();
+    renderScoreboard(deltaInfo, brokenHeartInfo);
 
-    await sleep(1050);
+    await sleep(1850);
     if (token !== state.token) return;
     elements.arenaStageCard.classList.remove('is-incorrect');
     clearPadsVisual();
 
     // Clear planted trap after it claimed or tested its victim
     state.plantedTrap = null;
-    await advanceAfterTurn();
+    await advanceAfterTurn(false);
   }
 
-  async function advanceAfterTurn() {
-    // 1. Solo mode
+  async function advanceAfterTurn(didWin = true) {
+    // 1. Solo mode: you only advance a level if you actually beat it!
     if (state.format === 'solo') {
       const soloPlayer = state.players[0];
       if (soloPlayer.eliminated) {
         openPodium();
         return;
       }
-      state.round++;
+      if (didWin) {
+        state.round++;
+        state.attemptNumber = 0;
+      } else {
+        state.attemptNumber++;
+      }
       prepareTurn();
       return;
     }
@@ -1190,7 +1317,9 @@ export function createPomicApp(elements) {
   // === Act 5: Victory Podium ===
   function computePlayerAward(player, idx, sorted) {
     if (state.format === 'solo') {
-      return state.beatSoloBest ? '🏆 New Personal Best' : '⚡ Arcade Challenger';
+      if (state.beatSoloBest && player.score > 0) return '🏆 New Personal Best';
+      if (player.score === 0) return '🐠 Goldfish Memory';
+      return '🫠 Almost Had It';
     }
     if (idx === 0) return '👑 Grand Champion';
     const topSpeed = Math.max(...sorted.map((p) => p.speedBonusTotal));
@@ -1209,8 +1338,6 @@ export function createPomicApp(elements) {
 
   function openPodium() {
     setView('podium');
-    sound.playPodiumFanfare();
-    launchConfetti(elements.confettiLayer, 52);
 
     const sorted = [...state.players].sort((a, b) => {
       if (b.eliminated !== a.eliminated && state.format === 'trickster') {
@@ -1223,12 +1350,20 @@ export function createPomicApp(elements) {
     const winner = sorted[0];
 
     if (state.format === 'solo') {
-      elements.podiumHeading.textContent = state.beatSoloBest
-        ? '🏆 New High Score!'
-        : 'Awesome Solo Run!';
-      elements.podiumSubtitle.textContent = `Reached Level ${state.round} with a best streak of ${winner.bestStreak}`;
+      if (state.beatSoloBest && winner.score > 0) {
+        sound.playPodiumFanfare();
+        launchConfetti(elements.confettiLayer, 52);
+        elements.podiumHeading.textContent = '🏆 New High Score!';
+        elements.podiumSubtitle.textContent = `Stalled out on Level ${state.round} — not bad before you choked!`;
+      } else {
+        sound.playRoast(true);
+        elements.podiumHeading.textContent = '💀 Roasted & Benched!';
+        elements.podiumSubtitle.textContent = `${pickRandom(ELIMINATED_ROASTS)} (Stopped on Level ${state.round})`;
+      }
       elements.podiumLobbyBtn.textContent = 'Try Party Mode';
     } else {
+      sound.playPodiumFanfare();
+      launchConfetti(elements.confettiLayer, 52);
       const isTie =
         sorted.length > 1 &&
         sorted[0].score === sorted[1].score &&
@@ -1247,16 +1382,23 @@ export function createPomicApp(elements) {
     elements.podiumGrid.innerHTML = '';
 
     sorted.forEach((p, rankIdx) => {
+      const isSolo = state.format === 'solo';
+      const isSoloRoasted = isSolo && !(state.beatSoloBest && p.score > 0);
       const card = document.createElement('div');
-      card.className = `podium-card rank-${rankIdx + 1}`;
+      card.className = isSoloRoasted
+        ? 'podium-card is-roasted'
+        : `podium-card rank-${rankIdx + 1}`;
       card.style.setProperty('--player-accent', p.accent);
 
       const award = computePlayerAward(p, rankIdx, sorted);
+      const rankHtml = isSolo
+        ? ''
+        : `<span class="podium-rank">${medals[rankIdx] || `#${rankIdx + 1}`}</span>`;
 
       card.innerHTML = `
-        <span class="podium-rank">${medals[rankIdx] || `#${rankIdx + 1}`}</span>
+        ${rankHtml}
         <div class="podium-avatar" aria-hidden="true">${p.avatar}</div>
-        <h2 class="podium-name">${escapeHtml(p.name)}</h2>
+        ${isSolo ? '' : `<h2 class="podium-name">${escapeHtml(p.name)}</h2>`}
         <span class="podium-award">${award}</span>
         <div class="podium-stats">
           <div>
@@ -1433,12 +1575,14 @@ export function createPomicApp(elements) {
     updateSoundUI();
   });
 
-  elements.shapesToggle.addEventListener('click', () => {
-    state.showShapes = !state.showShapes;
-    saveShapesPref(state.showShapes);
-    sound.playUiTap();
-    updateShapesUI();
-  });
+  if (elements.shapesToggle) {
+    elements.shapesToggle.addEventListener('click', () => {
+      state.showShapes = !state.showShapes;
+      saveShapesPref(state.showShapes);
+      sound.playUiTap();
+      updateShapesUI();
+    });
+  }
 
   setupDialogEnhancements(elements.helpDialog);
 

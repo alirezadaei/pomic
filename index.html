@@ -3,9 +3,13 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      name="description"
+      content="pomic is a multiplayer color memory and emoji mind-games arcade for 1 to 4 players with seeded room codes, Fair Showdown, and Trickster Duel."
+    />
     <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
-    <link rel="stylesheet" href="./styles.css" />
-    <title>pomic — Multiplayer Color Memory &amp; Emoji Mind-Games</title>
+    <link rel="stylesheet" href="./styles.css?v=8" />
+    <title>pomic: Multiplayer Color Memory &amp; Emoji Mind-Games</title>
   </head>
   <body>
     <div class="ambient-aura" aria-hidden="true"></div>
@@ -31,30 +35,6 @@
       </button>
 
       <div class="header-tools" role="group" aria-label="Preferences and rules">
-        <button
-          id="shapes-toggle"
-          class="tool-btn"
-          type="button"
-          aria-pressed="false"
-          aria-label="Toggle colorblind shape emblems"
-        >
-          <svg
-            aria-hidden="true"
-            viewBox="0 0 24 24"
-            width="18"
-            height="18"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2.2"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-          >
-            <polygon points="12 3 19 10 12 17 5 10 12 3" />
-            <circle cx="17.5" cy="17.5" r="3.5" />
-          </svg>
-          <span class="tool-label">Shapes</span>
-        </button>
-
         <button
           id="sound-toggle"
           class="tool-btn"
@@ -123,12 +103,11 @@
 
           <h1 id="home-heading" class="hero-title" tabindex="-1">
             Remember the colors.<br />
-            <span class="hero-gradient-text">Outsmart the emojis.</span>
+            Outsmart the emojis.
           </h1>
           <p class="hero-lead">
-            A vibrant memory &amp; mind-games showdown for 1 to 4 players. Race
-            seeded rounds together or plant sneaky emoji traps to bamboozle your
-            friends.
+            A vibrant memory and mind-games showdown for 1 to 4 players. Race
+            seeded rounds together or plant sneaky emoji traps for your friends.
           </p>
         </div>
 
@@ -136,54 +115,55 @@
           <!-- Featured Multiplayer Card -->
           <article class="bento-card featured-party-card">
             <div class="bento-top">
-              <span class="pill-chip party-chip">2–4 Players · Local &amp; Synced</span>
-              <div class="avatar-cluster" aria-hidden="true">
-                <span>🦊</span><span>👾</span><span>🦄</span><span>🐸</span>
+              <span class="pill-chip party-chip">2 to 4 players, local or synced</span>
+              <div class="player-tokens-preview" aria-hidden="true">
+                <span class="preview-token token-1">P1</span>
+                <span class="preview-token token-2">P2</span>
+                <span class="preview-token token-3">P3</span>
+                <span class="preview-token token-4">P4</span>
               </div>
             </div>
 
             <div class="bento-copy">
               <h2>Party Multiplayer</h2>
               <p>
-                Compete in <strong>Fair Showdown</strong> for speed &amp; streak
+                Compete in <strong>Fair Showdown</strong> for speed and streak
                 multipliers, or play <strong>Trickster Duel</strong> where you
-                extend the chain and plant emoji decoys for the next player!
+                extend the chain and plant emoji decoys for the next player.
               </p>
             </div>
 
             <button type="button" id="btn-go-party" class="btn-primary btn-lg">
               Create Party Lobby
-              <span aria-hidden="true">→</span>
             </button>
           </article>
 
           <!-- Solo Arcade Card -->
           <article class="bento-card solo-card">
             <div class="bento-top">
-              <span class="pill-chip solo-chip">1 Player</span>
+              <span class="pill-chip solo-chip">1 player</span>
               <span class="best-score-chip">
-                🏆 Best: <strong id="home-solo-best">0</strong>
+                Best <strong id="home-solo-best">0</strong>
               </span>
             </div>
 
             <div class="bento-copy">
               <h2>Solo Arcade</h2>
               <p>
-                3 ❤️ lives, rising speeds, combo multipliers, and earnable Peek
-                replays. How high can you climb?
+                Three hearts, rising speeds, combo multipliers, and earnable
+                Peek replays. How high can you climb?
               </p>
             </div>
 
-            <button type="button" id="btn-go-solo" class="btn-secondary btn-lg">
+            <button type="button" id="btn-go-solo" class="btn-outline btn-lg">
               Play Solo Run
-              <span aria-hidden="true">⚡</span>
             </button>
           </article>
 
           <!-- Join / Match Code Card -->
           <article class="bento-card code-card">
             <div class="bento-top">
-              <span class="pill-chip code-chip">Multi-Tab &amp; Seed Sync</span>
+              <span class="pill-chip code-chip">Multi-tab and seed sync</span>
             </div>
 
             <div class="bento-copy">
@@ -197,7 +177,7 @@
             <form id="join-code-form" class="code-join-form" action="#" novalidate>
               <div class="code-input-group">
                 <label for="join-code-input" class="code-input-label">
-                  4-Character Room Code
+                  4-character room code
                 </label>
                 <div class="code-input-row">
                   <input
@@ -213,7 +193,7 @@
                     enterkeyhint="go"
                     aria-describedby="join-code-error"
                   />
-                  <button type="submit" class="btn-accent">Join</button>
+                  <button type="submit" class="btn-accent-outline">Join</button>
                 </div>
                 <p
                   id="join-code-error"
@@ -230,16 +210,16 @@
       <section id="view-lobby" class="screen-view lobby-view" hidden>
         <div class="lobby-header-card">
           <div>
-            <span class="eyebrow">Party Setup</span>
-            <h1 id="lobby-heading" tabindex="-1">Gather Your Crew</h1>
+            <h1 id="lobby-heading" tabindex="-1">Party Lobby</h1>
+            <p class="lobby-subtitle">Customize your crew, mode, and room code.</p>
           </div>
 
           <div class="room-ticket">
             <div class="room-ticket-main">
-              <span class="ticket-label">Room / Seed Code</span>
+              <span class="ticket-label">Room code</span>
               <strong id="room-code-display" class="ticket-code">K7M2</strong>
               <span id="sync-status-pill" class="sync-pill">
-                Seeded Match Code Ready
+                Seeded match code ready
               </span>
             </div>
             <div class="room-ticket-actions">
@@ -260,7 +240,7 @@
 
         <div class="lobby-section">
           <div class="section-heading-row">
-            <h2>Players (2–4)</h2>
+            <h2>Players (2 to 4)</h2>
             <span class="section-hint">Click any avatar to switch character</span>
           </div>
 
@@ -288,12 +268,12 @@
                 />
                 <label for="fmt-showdown" class="radio-card-label">
                   <span class="radio-card-head">
-                    <strong>🏆 Fair Showdown</strong>
-                    <span class="mini-tag">Points Race</span>
+                    <strong>Fair Showdown</strong>
+                    <span class="mini-tag">Points race</span>
                   </span>
                   <span class="radio-card-desc">
                     Equal-difficulty seeded sequences every round. Fast recall
-                    and streaks multiply your score!
+                    and streaks multiply your score.
                   </span>
                 </label>
               </div>
@@ -308,12 +288,12 @@
                 />
                 <label for="fmt-trickster" class="radio-card-label">
                   <span class="radio-card-head">
-                    <strong>🎭 Trickster Duel</strong>
-                    <span class="mini-tag sabotage-tag">Pass &amp; Sabotage</span>
+                    <strong>Trickster Duel</strong>
+                    <span class="mini-tag sabotage-tag">Pass and sabotage</span>
                   </span>
                   <span class="radio-card-desc">
-                    2 ❤️ lives each. Repeat the shared chain, add 1 new color,
-                    and plant a sneaky emoji decoy for the next player!
+                    Two hearts each. Repeat the shared chain, add one new color,
+                    and plant a sneaky emoji decoy for the next player.
                   </span>
                 </label>
               </div>
@@ -332,7 +312,7 @@
                   class="visually-hidden"
                   checked
                 />
-                <label for="rounds-3">3 Rounds · Quick</label>
+                <label for="rounds-3">3 rounds (Quick)</label>
               </div>
               <div class="pill-radio">
                 <input
@@ -342,19 +322,21 @@
                   value="5"
                   class="visually-hidden"
                 />
-                <label for="rounds-5">5 Rounds · Championship</label>
+                <label for="rounds-5">5 rounds (Championship)</label>
               </div>
             </div>
           </fieldset>
         </div>
 
         <div class="lobby-footer">
-          <button type="button" id="btn-lobby-back" class="btn-secondary">
-            ← Back
+          <button type="button" id="btn-lobby-back" class="btn-outline">
+            <svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="15 18 9 12 15 6" />
+            </svg>
+            <span>Back</span>
           </button>
           <button type="button" id="btn-launch-match" class="btn-primary btn-lg">
             Launch Party Match
-            <span aria-hidden="true">🚀</span>
           </button>
         </div>
       </section>
@@ -367,13 +349,16 @@
 
         <div class="arena-topbar">
           <button type="button" id="btn-arena-exit" class="btn-ghost-sm">
-            ← Exit Match
+            <svg aria-hidden="true" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="15 18 9 12 15 6" />
+            </svg>
+            <span>Exit Match</span>
           </button>
 
           <div class="arena-badges">
             <span id="arena-round-badge" class="round-pill">Round 1 of 3</span>
             <span id="arena-streak-badge" class="streak-pill" hidden>
-              🔥 2 Streak · ×2
+              2 Streak, 2x
             </span>
           </div>
         </div>
@@ -389,23 +374,20 @@
         <div id="arena-stage-card" class="arena-stage-card">
           <!-- Act 3: Turn Spotlight Handoff Overlay -->
           <div id="handoff-overlay" class="handoff-overlay" hidden>
-            <div class="handoff-card">
+            <div class="handoff-stage">
               <div
                 id="handoff-avatar"
                 class="handoff-avatar"
                 aria-hidden="true"
-              >
-                🦊
-              </div>
-              <span class="eyebrow">Pass the Spotlight</span>
-              <h2 id="handoff-title">Player 1's Turn!</h2>
-              <p id="handoff-subtitle">Round 1 of 3 · 3 colors to master</p>
+              ></div>
+              <h2 id="handoff-title">Player 1’s Turn!</h2>
+              <p id="handoff-subtitle">Round 1 of 3, 3 colors to master</p>
               <button
                 type="button"
                 id="btn-turn-ready"
                 class="btn-primary btn-lg"
               >
-                I'm Ready!
+                I’m Ready!
                 <span class="btn-key-hint" aria-hidden="true">Space</span>
               </button>
             </div>
@@ -415,10 +397,10 @@
           <div id="stage-play-area" class="stage-play-area">
             <div class="prompt-banner" aria-live="polite">
               <p id="arena-status" class="prompt-headline">
-                👀 Watch the glowing pads…
+                Watch the glowing jewels…
               </p>
               <p id="arena-substatus" class="prompt-subline">
-                Remember the colors — ignore the sneaky emojis!
+                Remember the colors and ignore the sneaky emojis!
               </p>
               <button
                 type="button"
@@ -426,7 +408,7 @@
                 class="btn-ghost-sm skip-trap-btn"
                 hidden
               >
-                Skip Emoji Trap →
+                Skip Emoji Trap
               </button>
             </div>
 
@@ -434,7 +416,7 @@
               <div class="timer-fill"></div>
             </div>
 
-            <!-- 5 Tactile 3D Jewel Launchpads -->
+            <!-- 5 Standalone Faceted Jewels -->
             <div class="launchpad-row">
               <div class="pad-slot">
                 <span
@@ -446,15 +428,23 @@
                   type="button"
                   class="jewel-pad red"
                   data-color="red"
-                  aria-label="Ruby Red (Key 1)"
+                  aria-label="Red circle jewel"
                   disabled
                 >
-                  <span class="pad-gloss" aria-hidden="true"></span>
-                  <span class="pad-shape" aria-hidden="true">●</span>
-                  <span class="pad-footer" aria-hidden="true">
-                    <span class="pad-name">Ruby</span>
-                    <kbd class="pad-key">1</kbd>
-                  </span>
+                  <svg class="jewel-svg" viewBox="0 0 100 100" aria-hidden="true">
+                    <defs>
+                      <linearGradient id="jewel-grad-red" x1="18%" y1="12%" x2="84%" y2="88%">
+                        <stop offset="0%" stop-color="#ff5480" />
+                        <stop offset="52%" stop-color="#ff2e63" />
+                        <stop offset="100%" stop-color="#bd123e" />
+                      </linearGradient>
+                    </defs>
+                    <circle cx="50" cy="50" r="44" fill="url(#jewel-grad-red)" stroke="rgba(255,255,255,0.45)" stroke-width="2.5" />
+                    <path d="M50 6 A44 44 0 0 0 12 72 L27 62 A27 27 0 0 1 50 23 Z" fill="rgba(255,255,255,0.22)" />
+                    <path d="M50 94 A44 44 0 0 0 88 28 L73 38 A27 27 0 0 1 50 77 Z" fill="rgba(0,0,0,0.18)" />
+                    <circle cx="50" cy="50" r="27" fill="rgba(255,255,255,0.14)" stroke="rgba(255,255,255,0.34)" stroke-width="1.5" />
+                    <ellipse cx="38" cy="32" rx="13" ry="6.5" transform="rotate(-26 38 32)" fill="rgba(255,255,255,0.42)" />
+                  </svg>
                 </button>
               </div>
 
@@ -468,15 +458,24 @@
                   type="button"
                   class="jewel-pad purple"
                   data-color="purple"
-                  aria-label="Violet Purple (Key 2)"
+                  aria-label="Purple diamond jewel"
                   disabled
                 >
-                  <span class="pad-gloss" aria-hidden="true"></span>
-                  <span class="pad-shape" aria-hidden="true">◆</span>
-                  <span class="pad-footer" aria-hidden="true">
-                    <span class="pad-name">Violet</span>
-                    <kbd class="pad-key">2</kbd>
-                  </span>
+                  <svg class="jewel-svg" viewBox="0 0 100 100" aria-hidden="true">
+                    <defs>
+                      <linearGradient id="jewel-grad-purple" x1="18%" y1="12%" x2="84%" y2="88%">
+                        <stop offset="0%" stop-color="#9c7cfa" />
+                        <stop offset="52%" stop-color="#845ef7" />
+                        <stop offset="100%" stop-color="#5a34cf" />
+                      </linearGradient>
+                    </defs>
+                    <polygon points="50,5 95,50 50,95 5,50" fill="url(#jewel-grad-purple)" stroke="rgba(255,255,255,0.45)" stroke-width="2.5" stroke-linejoin="round" />
+                    <polygon points="50,5 50,24 24,50 5,50" fill="rgba(255,255,255,0.28)" />
+                    <polygon points="50,5 95,50 76,50 50,24" fill="rgba(255,255,255,0.12)" />
+                    <polygon points="95,50 50,95 50,76 76,50" fill="rgba(0,0,0,0.22)" />
+                    <polygon points="5,50 50,95 50,76 24,50" fill="rgba(0,0,0,0.09)" />
+                    <polygon points="50,24 76,50 50,76 24,50" fill="rgba(255,255,255,0.15)" stroke="rgba(255,255,255,0.34)" stroke-width="1.5" stroke-linejoin="round" />
+                  </svg>
                 </button>
               </div>
 
@@ -490,15 +489,23 @@
                   type="button"
                   class="jewel-pad green"
                   data-color="green"
-                  aria-label="Emerald Green (Key 3)"
+                  aria-label="Green triangle jewel"
                   disabled
                 >
-                  <span class="pad-gloss" aria-hidden="true"></span>
-                  <span class="pad-shape" aria-hidden="true">▲</span>
-                  <span class="pad-footer" aria-hidden="true">
-                    <span class="pad-name">Emerald</span>
-                    <kbd class="pad-key">3</kbd>
-                  </span>
+                  <svg class="jewel-svg" viewBox="0 0 100 100" aria-hidden="true">
+                    <defs>
+                      <linearGradient id="jewel-grad-green" x1="18%" y1="12%" x2="84%" y2="88%">
+                        <stop offset="0%" stop-color="#28d19e" />
+                        <stop offset="52%" stop-color="#12b886" />
+                        <stop offset="100%" stop-color="#09855f" />
+                      </linearGradient>
+                    </defs>
+                    <path d="M50 8 L93 85 Q95 89 90 89 L10 89 Q5 89 7 85 Z" fill="url(#jewel-grad-green)" stroke="rgba(255,255,255,0.45)" stroke-width="2.5" stroke-linejoin="round" />
+                    <polygon points="50,8 50,34 26,76 8,88" fill="rgba(255,255,255,0.25)" />
+                    <polygon points="50,8 92,88 74,76 50,34" fill="rgba(0,0,0,0.12)" />
+                    <polygon points="8,88 92,88 74,76 26,76" fill="rgba(0,0,0,0.22)" />
+                    <polygon points="50,34 74,76 26,76" fill="rgba(255,255,255,0.16)" stroke="rgba(255,255,255,0.34)" stroke-width="1.5" stroke-linejoin="round" />
+                  </svg>
                 </button>
               </div>
 
@@ -512,15 +519,24 @@
                   type="button"
                   class="jewel-pad blue"
                   data-color="blue"
-                  aria-label="Azure Blue (Key 4)"
+                  aria-label="Blue square jewel"
                   disabled
                 >
-                  <span class="pad-gloss" aria-hidden="true"></span>
-                  <span class="pad-shape" aria-hidden="true">■</span>
-                  <span class="pad-footer" aria-hidden="true">
-                    <span class="pad-name">Azure</span>
-                    <kbd class="pad-key">4</kbd>
-                  </span>
+                  <svg class="jewel-svg" viewBox="0 0 100 100" aria-hidden="true">
+                    <defs>
+                      <linearGradient id="jewel-grad-blue" x1="18%" y1="12%" x2="84%" y2="88%">
+                        <stop offset="0%" stop-color="#54b0f8" />
+                        <stop offset="52%" stop-color="#339af0" />
+                        <stop offset="100%" stop-color="#1969b3" />
+                      </linearGradient>
+                    </defs>
+                    <rect x="9" y="9" width="82" height="82" rx="16" fill="url(#jewel-grad-blue)" stroke="rgba(255,255,255,0.45)" stroke-width="2.5" />
+                    <polygon points="15,12 85,12 73,27 27,27" fill="rgba(255,255,255,0.28)" />
+                    <polygon points="12,15 27,27 27,73 12,85" fill="rgba(255,255,255,0.15)" />
+                    <polygon points="88,15 88,85 73,73 73,27" fill="rgba(0,0,0,0.14)" />
+                    <polygon points="15,88 85,88 73,73 27,73" fill="rgba(0,0,0,0.24)" />
+                    <rect x="27" y="27" width="46" height="46" rx="8" fill="rgba(255,255,255,0.16)" stroke="rgba(255,255,255,0.34)" stroke-width="1.5" />
+                  </svg>
                 </button>
               </div>
 
@@ -534,15 +550,26 @@
                   type="button"
                   class="jewel-pad orange"
                   data-color="orange"
-                  aria-label="Amber Orange (Key 5)"
+                  aria-label="Orange star jewel"
                   disabled
                 >
-                  <span class="pad-gloss" aria-hidden="true"></span>
-                  <span class="pad-shape" aria-hidden="true">★</span>
-                  <span class="pad-footer" aria-hidden="true">
-                    <span class="pad-name">Amber</span>
-                    <kbd class="pad-key">5</kbd>
-                  </span>
+                  <svg class="jewel-svg" viewBox="0 0 100 100" aria-hidden="true">
+                    <defs>
+                      <linearGradient id="jewel-grad-orange" x1="18%" y1="12%" x2="84%" y2="88%">
+                        <stop offset="0%" stop-color="#ffab57" />
+                        <stop offset="52%" stop-color="#ff922b" />
+                        <stop offset="100%" stop-color="#d95b0f" />
+                      </linearGradient>
+                    </defs>
+                    <polygon points="50,5 63.5,33.5 95,38 72,60 77.5,91 50,76 22.5,91 28,60 5,38 36.5,33.5" fill="url(#jewel-grad-orange)" stroke="rgba(255,255,255,0.45)" stroke-width="2.5" stroke-linejoin="round" />
+                    <polygon points="50,5 50,53 36.5,33.5" fill="rgba(255,255,255,0.3)" />
+                    <polygon points="5,38 50,53 36.5,33.5" fill="rgba(255,255,255,0.22)" />
+                    <polygon points="95,38 50,53 63.5,33.5" fill="rgba(255,255,255,0.14)" />
+                    <polygon points="77.5,91 50,53 72,60" fill="rgba(0,0,0,0.22)" />
+                    <polygon points="77.5,91 50,53 50,76" fill="rgba(0,0,0,0.15)" />
+                    <polygon points="22.5,91 50,53 28,60" fill="rgba(0,0,0,0.1)" />
+                    <polygon points="50,27 57,42 73,44.5 61.5,55.5 64,71 50,63.5 36,71 38.5,55.5 27,44.5 43,42" fill="rgba(255,255,255,0.18)" />
+                  </svg>
                 </button>
               </div>
             </div>
@@ -561,7 +588,20 @@
                 aria-label="Replay sequence (Key P)"
                 disabled
               >
-                <span aria-hidden="true">👁️</span>
+                <svg
+                  aria-hidden="true"
+                  viewBox="0 0 24 24"
+                  width="16"
+                  height="16"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2.2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                >
+                  <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z" />
+                  <circle cx="12" cy="12" r="3" />
+                </svg>
                 <span>Peek</span>
                 <span id="peek-count" class="peek-badge">1</span>
               </button>
@@ -573,7 +613,6 @@
       <!-- ==================== ACT 5: VICTORY PODIUM ==================== -->
       <section id="view-podium" class="screen-view podium-view" hidden>
         <div class="podium-hero">
-          <span class="eyebrow">Match Finale</span>
           <h1 id="podium-heading" tabindex="-1">Player 1 Takes the Crown!</h1>
           <p id="podium-subtitle">Completed 3 rounds in Room K7M2</p>
         </div>
@@ -583,12 +622,11 @@
         <div class="podium-actions">
           <button type="button" id="btn-rematch" class="btn-primary btn-lg">
             Play Rematch
-            <span aria-hidden="true">🔥</span>
           </button>
-          <button type="button" id="btn-podium-lobby" class="btn-secondary">
+          <button type="button" id="btn-podium-lobby" class="btn-outline btn-lg">
             Edit Party Lobby
           </button>
-          <button type="button" id="btn-podium-home" class="btn-ghost-sm">
+          <button type="button" id="btn-podium-home" class="btn-outline btn-lg">
             Home
           </button>
         </div>
@@ -612,38 +650,37 @@
 
         <ol class="rules-steps">
           <li>
-            <strong>Watch the Jewel Pads:</strong> Memorize the order of
-            <em>colors</em> that light up and chime.
+            <strong>Watch the Glowing Jewels:</strong> Memorize the order of
+            colors that light up and chime.
           </li>
           <li>
             <strong>Ignore the Emoji Decoys:</strong> Sneaky comic emojis pop up
-            over different pads to trick your eyes!
+            over different jewels to trick your eyes.
           </li>
           <li>
-            <strong>Repeat Fast for Bonuses:</strong> Click the pads (or press
-            keys <kbd>1</kbd>–<kbd>5</kbd>) before the ⚡ Speed Bonus gauge
-            drains. Press <kbd>P</kbd> to use a <strong>👁️ Peek</strong> replay!
+            <strong>Repeat Fast for Bonuses:</strong> Click the jewels (or press
+            keys <kbd>1</kbd> to <kbd>5</kbd>) before the Speed Bonus gauge
+            drains. Press <kbd>P</kbd> to use a <strong>Peek</strong> replay.
           </li>
         </ol>
 
         <div class="dialog-modes">
           <div class="dialog-mode-box">
-            <strong>🏆 Fair Showdown (2–4 Players)</strong>
+            <strong>Fair Showdown (2 to 4 players)</strong>
             <p>
               Everyone faces equal-difficulty seeded rounds. Speed bonuses and
-              streak multipliers crown the champion!
+              streak multipliers crown the champion.
             </p>
           </div>
           <div class="dialog-mode-box">
-            <strong>🎭 Trickster Duel (2–4 Players)</strong>
+            <strong>Trickster Duel (2 to 4 players)</strong>
             <p>
-              Co-author one growing color chain! Repeat it, add 1 new color, and
-              plant an emoji decoy trap for the next player. Last brain standing
-              wins!
+              Co-author one growing color chain. Repeat it, add one new color,
+              and plant an emoji decoy trap for the next player.
             </p>
           </div>
           <div class="dialog-mode-box">
-            <strong>🔗 Room / Seed Code</strong>
+            <strong>Room and Seed Code</strong>
             <p>
               Share your 4-letter code across browser tabs for live score sync,
               or across any two devices for identical tournament sequences.
@@ -658,12 +695,12 @@
             data-close-dialog
             autofocus
           >
-            Got It — Let's Play!
+            Got It, Let’s Play!
           </button>
         </div>
       </div>
     </dialog>
 
-    <script type="module" src="./script.js"></script>
+    <script type="module" src="./script.js?v=7"></script>
   </body>
 </html>
