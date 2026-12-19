@@ -1,23 +1,26 @@
 import {
   AVATARS,
-  COLOR_META,
   COLORS,
   DEFAULT_PLAYER_PRESETS,
-  ELIMINATED_ROASTS,
   EMOJIS,
-  LAST_HEART_ROASTS,
   MATCH_FORMATS,
-  MISS_QUIPS,
   PLAYER_ACCENTS,
   STORAGE_KEYS,
-  WIN_QUIPS,
   createSeededRng,
   generateRoomCode,
   getRoundDifficulty,
   normalizeRoomCode,
 } from './config.js?v=4';
-import { createSoundEngine } from './audio.js?v=4';
-import { createRoomSync } from './room.js?v=4';
+import { createSoundEngine } from './audio.js?v=5';
+import { createRoomSync } from './room.js?v=5';
+import {
+  TRANSLATIONS,
+  applyStaticTranslations,
+  loadSavedLang,
+  saveLang,
+  t,
+  toLocaleDigits,
+} from './i18n.js?v=3';
 import {
   animateArenaFeedback,
   animateColorActive,
@@ -35,7 +38,7 @@ import {
   showFloatingDelta,
   transitionToScreen,
   triggerRipple,
-} from './animations.js?v=4';
+} from './animations.js?v=6';
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -135,6 +138,7 @@ export function createPomicApp(elements) {
 
   const state = {
     view: 'home', // 'home' | 'lobby' | 'arena' | 'podium'
+    lang: loadSavedLang(),
     format: 'showdown', // 'showdown' | 'trickster' | 'solo'
     totalRounds: 3,
     roomCode: generateRoomCode(),
@@ -148,6 +152,15 @@ export function createPomicApp(elements) {
     lobbyPlayers: initialRoster,
 
     // Active match runtime
+    isOnlineParty: false,
+    wsConnected: false,
+    room: null,
+    joiningPending: false,
+    lastPlayedPlaybackId: -1,
+    lastHandledOutcomeKey: '',
+    lobbyRosterSignature: '',
+    pendingNameTimers: {},
+
     players: [],
     activePlayerIdx: 0,
     round: 1,
@@ -159,11 +172,50 @@ export function createPomicApp(elements) {
     clickedColors: [],
     tricksterChain: [],
     plantedTrap: null, // { color, emoji }
+    hasPlantedTrap: false,
 
     turnStartTime: 0,
     turnDurationMs: 0,
     timerRafId: null,
   };
+
+  const tr = (key, vars = null) => t(state.lang, key, vars);
+  const num = (v) => toLocaleDigits(state.lang, v);
+  const dict = () => TRANSLATIONS[state.lang] || TRANSLATIONS.en;
+
+  function updateLangUI() {
+    applyStaticTranslations(state.lang);
+    if (elements.langToggle) {
+      const labelEl = elements.langToggle.querySelector('.lang-label');
+      if (labelEl) labelEl.textContent = tr('langSwitchLabel');
+      elements.langToggle.setAttribute('aria-label', tr('langSwitchAria'));
+    }
+    updateSoundUI();
+    if (state.view === 'home') renderHome();
+    if (state.view === 'lobby') {
+      state.lobbyRosterSignature = '';
+      renderLobby();
+    }
+    if (state.view === 'arena') {
+      renderArenaHeader();
+      renderScoreboard();
+      updatePeekUI();
+      if (state.phase === 'handoff') {
+        renderHandoffOverlay();
+      } else if (state.phase === 'watch') {
+        setStatusPrompt(tr('watchHeadline'), tr('watchSubline'));
+      } else if (state.phase === 'repeat') {
+        renderRepeatPrompt();
+      } else if (state.phase === 'sabotage-color') {
+        renderSabotageColorPrompt();
+      } else if (state.phase === 'sabotage-trap') {
+        renderSabotageTrapPrompt();
+      }
+    }
+    if (state.view === 'podium' && state.players.length > 0) {
+      renderPodiumContent();
+    }
+  }
 
   const padMap = {};
   const emojiMap = {};
@@ -172,61 +224,582 @@ export function createPomicApp(elements) {
     emojiMap[c] = document.querySelector(`.pad-emoji[data-emoji-color="${c}"]`);
   });
 
-  // === Room Code & Multi-Tab Sync ===
-  const roomSync = createRoomSync({
-    onPeerEvent(msg) {
-      state.peerCount = msg.peerCount || 1;
-      renderSyncBadge();
+  function getLocalProfile() {
+    const first = state.lobbyPlayers[0];
+    const fallbackName = tr('defaultPlayerName', { num: num(1) });
+    return {
+      name: (first?.name || fallbackName).trim().slice(0, 14) || fallbackName,
+      avatar: AVATARS.includes(first?.avatar) ? first.avatar : AVATARS[0],
+    };
+  }
 
-      if (msg.type === 'PEER_HELLO' && state.view === 'lobby') {
-        broadcastLobbyState();
-      } else if (msg.type === 'LOBBY_SYNC' && msg.payload) {
-        applyRemoteLobbyState(msg.payload);
-      } else if (msg.type === 'SCORE_SYNC' && msg.payload) {
-        applyRemoteScoreSync(msg.payload);
+  function isLocalActiveControl() {
+    if (!state.isOnlineParty) return true;
+    return Boolean(state.room?.match?.canAct);
+  }
+
+  function getRoomErrorMessage(error, code = '') {
+    const cleanCode = normalizeRoomCode(code || state.room?.code || '');
+    switch (error) {
+      case 'not_found':
+        return tr('roomNotFound', { code: cleanCode });
+      case 'room_full':
+        return tr('roomFull', { code: cleanCode });
+      case 'already_started':
+        return tr('roomAlreadyStarted', { code: cleanCode });
+      case 'kicked':
+        return tr('roomKicked', { code: cleanCode });
+      case 'server_full':
+        return tr('roomServerFull');
+      case 'need_players':
+        return tr('lobbyNeedPlayers', { code: cleanCode });
+      case 'invalid_code':
+      default:
+        return tr('roomJoinInvalid');
+    }
+  }
+
+  function applyRoomSnapshot(room) {
+    if (!room) return;
+    state.room = room;
+    state.isOnlineParty = true;
+    state.roomCode = room.code;
+    state.format = room.format;
+    state.totalRounds = room.totalRounds;
+    state.peerCount = room.onlineCount || 1;
+    state.players = room.players || [];
+
+    if (room.match) {
+      state.round = room.match.round;
+      state.activePlayerIdx = room.match.activePlayerIdx;
+      state.hasPlantedTrap = Boolean(room.match.hasPlantedTrap);
+      if (room.match.phase !== 'watch' && room.match.phase !== 'feedback') {
+        state.phase = room.match.phase;
+      }
+      if (Array.isArray(room.match.currentSequence)) {
+        state.currentSequence = room.match.currentSequence;
+      }
+      if (Array.isArray(room.match.currentEmojis)) {
+        state.currentEmojis = room.match.currentEmojis;
+      }
+      if (Array.isArray(room.match.clickedColors)) {
+        state.clickedColors = [...room.match.clickedColors];
+      }
+      state.tricksterChain = new Array(
+        Math.max(0, room.match.tricksterChainLength || 0)
+      ).fill('red');
+    }
+  }
+
+  function renderHandoffOverlay() {
+    const player = getActivePlayer();
+    if (!player) return;
+
+    const canAct = isLocalActiveControl();
+    elements.handoffOverlay.hidden = false;
+    elements.stagePlayArea.classList.add('is-dimmed');
+    elements.handoffAvatar.textContent = player.avatar;
+    elements.handoffAvatar.style.setProperty('--player-accent', player.accent);
+
+    if (state.isOnlineParty) {
+      if (canAct && player.isYou) {
+        elements.handoffTitle.textContent = tr('handoffYourTitle', {
+          name: player.name,
+        });
+      } else if (canAct) {
+        elements.handoffTitle.textContent = tr('handoffTitle', {
+          name: player.name,
+        });
+      } else {
+        elements.handoffTitle.textContent = tr('handoffWatchingTitle', {
+          name: player.name,
+        });
+      }
+      elements.turnReadyBtn.hidden = !canAct;
+    } else {
+      elements.handoffTitle.textContent = tr('handoffTitle', {
+        name: player.name,
+      });
+      elements.turnReadyBtn.hidden = false;
+    }
+
+    const seqCount =
+      state.room?.match?.seqSettings?.count ||
+      state.currentSequence.length ||
+      getRoundDifficulty(state.round).count;
+    const chainLen =
+      state.room?.match?.tricksterChainLength ||
+      state.currentSequence.length ||
+      state.tricksterChain.length;
+
+    if (state.format === 'trickster') {
+      const hasTrap = state.isOnlineParty
+        ? state.hasPlantedTrap
+        : Boolean(state.plantedTrap);
+      elements.handoffSubtitle.textContent = hasTrap
+        ? tr('handoffTricksterTrap', { len: num(chainLen) })
+        : tr('handoffTricksterClean', { len: num(chainLen) });
+    } else {
+      elements.handoffSubtitle.textContent = tr('handoffShowdown', {
+        round: num(state.round),
+        total: num(state.totalRounds),
+        count: num(seqCount),
+      });
+    }
+
+    if (canAct && !elements.turnReadyBtn.hidden) {
+      elements.turnReadyBtn.focus({ preventScroll: true });
+    }
+  }
+
+  function renderRepeatPrompt() {
+    const player = getActivePlayer();
+    if (!player) return;
+    if (isLocalActiveControl()) {
+      setStatusPrompt(
+        tr('repeatHeadline', { name: player.name }),
+        tr('repeatSubline')
+      );
+    } else {
+      setStatusPrompt(
+        tr('spectateRepeatHeadline', { name: player.name }),
+        tr('spectateRepeatSubline')
+      );
+    }
+  }
+
+  function renderSabotageColorPrompt() {
+    const nextIdx = getNextAlivePlayerIndex(state.activePlayerIdx);
+    const nextRival = state.players[nextIdx] || getActivePlayer();
+    const active = getActivePlayer();
+    if (isLocalActiveControl()) {
+      setStatusPrompt(
+        tr('sabotageColorHeadline'),
+        tr('sabotageColorSubline', { name: nextRival?.name || '' })
+      );
+    } else {
+      setStatusPrompt(
+        tr('spectateSabotageHeadline', { name: active?.name || '' }),
+        tr('spectateSabotageSubline')
+      );
+    }
+  }
+
+  function renderSabotageTrapPrompt() {
+    const nextIdx = getNextAlivePlayerIndex(state.activePlayerIdx);
+    const nextRival = state.players[nextIdx] || getActivePlayer();
+    const active = getActivePlayer();
+    if (isLocalActiveControl()) {
+      setStatusPrompt(
+        tr('sabotageTrapHeadline', { name: nextRival?.name || '' }),
+        tr('sabotageTrapSubline')
+      );
+    } else {
+      setStatusPrompt(
+        tr('spectateTrapHeadline', { name: active?.name || '' }),
+        tr('spectateTrapSubline')
+      );
+    }
+  }
+
+  function applyRemoteOutcome(room) {
+    const outcome = room.match?.lastOutcome;
+    if (!outcome) return;
+    const key = `${room.match.turnToken}:${outcome.kind}`;
+    if (state.lastHandledOutcomeKey === key) return;
+    state.lastHandledOutcomeKey = key;
+
+    state.token++;
+    state.phase = 'feedback';
+    setPadsInteractive(false);
+    stopTurnTimer();
+    if (elements.skipTrapBtn) elements.skipTrapBtn.hidden = true;
+
+    const player = state.players[outcome.playerIdx];
+    if (!player) return;
+
+    if (outcome.kind === 'win') {
+      const quips = dict().winQuips;
+      const winQuip = quips[(outcome.winQuipIndex ?? 0) % quips.length];
+      const deltaText =
+        outcome.speedBonus > 0
+          ? `+${num(outcome.earned)} ⚡`
+          : `+${num(outcome.earned)}`;
+
+      renderArenaHeader();
+      renderScoreboard({
+        playerIdx: outcome.playerIdx,
+        text: deltaText,
+        isPositive: true,
+      });
+
+      sound.playWin(outcome.streak >= 3);
+      celebrateLogo(elements.brandLogo);
+      launchConfetti(elements.confettiLayer, outcome.streak >= 3 ? 34 : 22);
+      elements.arenaStageCard.classList.remove('is-incorrect');
+      elements.arenaStageCard.classList.add('is-correct');
+      animateArenaFeedback(elements.arenaStageCard, true);
+
+      setStatusPrompt(
+        winQuip,
+        outcome.speedBonus > 0
+          ? tr('winEarnedSpeed', {
+              earned: num(outcome.earned),
+              multPart:
+                outcome.mult > 1
+                  ? tr('winEarnedMultPart', { mult: num(outcome.mult) })
+                  : '',
+            })
+          : tr('winEarnedPlain', { earned: num(outcome.earned) })
+      );
+
+      setTimeout(() => {
+        elements.arenaStageCard.classList.remove('is-correct');
+      }, 760);
+      return;
+    }
+
+    if (outcome.kind === 'mistake') {
+      renderProgressTrack({ animateLatest: true, wrongIndex: outcome.stepIndex });
+      const expectedPad = padMap[outcome.expectedColor];
+      if (expectedPad) {
+        expectedPad.classList.add('missed-target');
+      }
+
+      sound.playRoast(Boolean(outcome.eliminated));
+      elements.arenaStageCard.classList.remove('is-correct');
+      elements.arenaStageCard.classList.add('is-incorrect');
+      animateArenaFeedback(elements.arenaStageCard, false);
+
+      const expectedName =
+        dict().colors?.[outcome.expectedColor] || outcome.expectedColor;
+      let roastList = dict().missQuips;
+      if (outcome.eliminated) {
+        roastList = dict().eliminatedRoasts;
+      } else if (player.maxLives > 0 && outcome.livesLeft === 1) {
+        roastList = dict().lastHeartRoasts;
+      }
+      const roastHeadline = `${player.name}: ${
+        roastList[(outcome.roastIndex ?? 0) % roastList.length]
+      }`;
+
+      const stingDetail =
+        tr('mistakeStepNeeded', {
+          step: num(outcome.stepIndex + 1),
+          color: expectedName,
+        }) + (outcome.eliminated ? tr('mistakeEliminated') : tr('mistakeParty'));
+
+      setStatusPrompt(roastHeadline, stingDetail, { isRoast: true });
+
+      const deltaInfo = {
+        playerIdx: outcome.playerIdx,
+        text: outcome.eliminated ? tr('deltaOut') : tr('deltaNope'),
+        isPositive: false,
+      };
+      const brokenHeartInfo =
+        outcome.brokenHeartIdx !== null && outcome.brokenHeartIdx !== undefined
+          ? {
+              playerIdx: outcome.playerIdx,
+              heartIdx: outcome.brokenHeartIdx,
+            }
+          : null;
+
+      renderArenaHeader();
+      renderScoreboard(deltaInfo, brokenHeartInfo);
+
+      setTimeout(() => {
+        elements.arenaStageCard.classList.remove('is-incorrect');
+      }, 1800);
+    }
+  }
+
+  function handleServerMessage(msg) {
+    if (!msg || typeof msg.type !== 'string') return;
+
+    if (msg.type === 'WELCOME' && msg.room) {
+      applyRoomSnapshot(msg.room);
+      if (msg.room.status === 'lobby') {
+        setView('lobby');
+      } else if (msg.room.status === 'arena') {
+        setView('arena');
+        renderArenaHeader();
+        renderScoreboard();
+        renderProgressTrack();
+        if (msg.room.match.phase === 'handoff') renderHandoffOverlay();
+        else if (msg.room.match.phase === 'repeat') {
+          elements.handoffOverlay.hidden = true;
+          elements.stagePlayArea.classList.remove('is-dimmed');
+          setPadsInteractive(Boolean(msg.room.match.canAct));
+          renderRepeatPrompt();
+          const rem =
+            msg.room.match.turnRemainingMs || msg.room.match.turnDurationMs || 0;
+          if (rem > 0) startTurnTimer(state.token, rem);
+        }
+      } else if (msg.room.status === 'podium') {
+        openPodium({ playFx: false });
+      }
+      return;
+    }
+
+    if (msg.type === 'ROOM_LEFT') {
+      state.room = null;
+      state.isOnlineParty = false;
+      state.joiningPending = false;
+      state.lobbyRosterSignature = '';
+      return;
+    }
+
+    if (msg.type === 'ROOM_ERROR') {
+      state.joiningPending = false;
+      const errText = getRoomErrorMessage(msg.error, msg.code);
+
+      if (msg.error === 'kicked') {
+        state.room = null;
+        state.isOnlineParty = false;
+        state.lobbyRosterSignature = '';
+        setView('home');
+        if (elements.joinCodeError) {
+          elements.joinCodeError.textContent = errText;
+        }
+        sound.playRoast(false);
+        return;
+      }
+
+      if (state.view === 'home' && elements.joinCodeError) {
+        elements.joinCodeError.textContent = errText;
+        elements.joinCodeInput.setAttribute('aria-invalid', 'true');
+        elements.joinCodeInput.focus();
+        sound.playUiTap();
+        return;
+      }
+
+      if (state.view === 'lobby' && elements.lobbyStatusHint) {
+        elements.lobbyStatusHint.hidden = false;
+        elements.lobbyStatusHint.textContent = errText;
+      }
+      return;
+    }
+
+    if (msg.type === 'ROOM_CREATED' || msg.type === 'ROOM_JOINED') {
+      state.joiningPending = false;
+      if (elements.joinCodeError) elements.joinCodeError.textContent = '';
+      elements.joinCodeInput?.removeAttribute('aria-invalid');
+      applyRoomSnapshot(msg.room);
+
+      if (msg.type === 'ROOM_JOINED' && msg.room.status === 'arena') {
+        setView('arena');
+        renderArenaHeader();
+        renderScoreboard();
+        renderProgressTrack();
+        if (msg.room.match.phase === 'handoff') renderHandoffOverlay();
+        return;
+      }
+
+      if (msg.type === 'ROOM_JOINED' && msg.room.status === 'podium') {
+        openPodium({ playFx: false });
+        return;
+      }
+
+      state.lobbyRosterSignature = '';
+      setView('lobby');
+      return;
+    }
+
+    if (msg.type === 'ROOM_STATE' && msg.room) {
+      applyRoomSnapshot(msg.room);
+      if (msg.room.status === 'lobby') {
+        if (state.view !== 'lobby') {
+          state.lobbyRosterSignature = '';
+          setView('lobby');
+        } else {
+          renderLobby();
+        }
+      } else if (msg.room.status === 'arena' && state.view === 'arena') {
+        renderArenaHeader();
+        renderScoreboard();
+        updatePeekUI();
+      } else if (msg.room.status === 'podium' && state.view !== 'podium') {
+        openPodium({ playFx: false });
+      }
+      return;
+    }
+
+    if (msg.type === 'TURN_HANDOFF' && msg.room) {
+      state.lastPlayedPlaybackId = -1;
+      state.lastHandledOutcomeKey = '';
+      applyRoomSnapshot(msg.room);
+      elements.arenaStageCard.classList.remove('is-correct', 'is-incorrect');
+      if (elements.skipTrapBtn) elements.skipTrapBtn.hidden = true;
+      if (state.view !== 'arena') {
+        setView('arena');
+      }
+      state.token++;
+      stopTurnTimer();
+      clearPadsVisual();
+      setPadsInteractive(false);
+      state.phase = 'handoff';
+      renderArenaHeader();
+      renderScoreboard();
+      renderProgressTrack();
+      renderHandoffOverlay();
+      return;
+    }
+
+    if (msg.type === 'SEQUENCE_PLAY' && msg.room) {
+      applyRoomSnapshot(msg.room);
+      const playbackId = msg.room.match?.playbackId ?? -1;
+      if (playbackId === state.lastPlayedPlaybackId) return;
+      state.lastPlayedPlaybackId = playbackId;
+
+      if (state.view !== 'arena') {
+        setView('arena');
+      }
+      elements.arenaStageCard.classList.remove('is-correct', 'is-incorrect');
+      elements.handoffOverlay.hidden = true;
+      elements.stagePlayArea.classList.remove('is-dimmed');
+      if (elements.skipTrapBtn) elements.skipTrapBtn.hidden = true;
+
+      if (msg.isPeek) {
+        sound.playPeek();
+      } else {
+        sound.playReady();
+      }
+
+      renderArenaHeader();
+      renderScoreboard();
+      updatePeekUI();
+      const token = ++state.token;
+      const settings =
+        msg.room.match.seqSettings ||
+        getRoundDifficulty(
+          state.format === 'trickster'
+            ? Math.max(1, state.currentSequence.length - 1)
+            : state.round
+        );
+      playSequence(token, settings, { interactiveAfter: false });
+      return;
+    }
+
+    if (msg.type === 'PHASE_REPEAT' && msg.room) {
+      applyRoomSnapshot(msg.room);
+      state.token++;
+      clearPadsVisual();
+      state.phase = 'repeat';
+      elements.handoffOverlay.hidden = true;
+      elements.stagePlayArea.classList.remove('is-dimmed');
+      if (elements.skipTrapBtn) elements.skipTrapBtn.hidden = true;
+      renderProgressTrack();
+      renderArenaHeader();
+      setPadsInteractive(Boolean(msg.room.match?.canAct));
+      renderRepeatPrompt();
+      const durationMs =
+        msg.room.match?.turnRemainingMs || msg.room.match?.turnDurationMs || 0;
+      if (durationMs > 0) {
+        startTurnTimer(state.token, durationMs);
+      }
+      return;
+    }
+
+    if (msg.type === 'PAD_FLASH') {
+      // Sender already gets instant optimistic flash + audio
+      if (msg.fromSessionId && msg.fromSessionId === roomSync.getSessionId()) {
+        return;
+      }
+      const pad = padMap[msg.color];
+      const token = state.token;
+      if (pad) {
+        pad.classList.add('active');
+        animateColorActive(pad);
+        triggerRipple(pad, msg.color);
+        setTimeout(() => {
+          if (token === state.token) {
+            pad.classList.remove('active');
+            animateColorIdle(pad);
+          }
+        }, 230);
+      }
+      if (msg.isCorrect !== false) {
+        sound.playColor(msg.color, 210);
+      }
+      if (typeof msg.stepIndex === 'number' && state.phase === 'repeat') {
+        state.clickedColors[msg.stepIndex] = msg.color;
+        renderProgressTrack({
+          animateLatest: true,
+          wrongIndex: msg.isCorrect === false ? msg.stepIndex : -1,
+        });
+      }
+      return;
+    }
+
+    if (msg.type === 'TURN_RESULT' && msg.room) {
+      applyRoomSnapshot(msg.room);
+      applyRemoteOutcome(msg.room);
+      return;
+    }
+
+    if (msg.type === 'SABOTAGE_PHASE' && msg.room) {
+      applyRoomSnapshot(msg.room);
+      state.token++;
+      stopTurnTimer();
+      clearPadsVisual();
+      elements.arenaStageCard.classList.remove('is-correct', 'is-incorrect');
+      const canAct = Boolean(msg.room.match?.canAct);
+      state.phase = msg.room.match.phase;
+      setPadsInteractive(canAct);
+      if (elements.skipTrapBtn) {
+        elements.skipTrapBtn.hidden = !(
+          state.phase === 'sabotage-trap' && canAct
+        );
+      }
+      renderArenaHeader();
+      renderProgressTrack();
+      if (state.phase === 'sabotage-color') {
+        renderSabotageColorPrompt();
+      } else if (state.phase === 'sabotage-trap') {
+        renderSabotageTrapPrompt();
+      }
+      return;
+    }
+
+    if (msg.type === 'TRAP_ARMED_PREVIEW') {
+      const emEl = emojiMap[msg.color];
+      if (emEl) {
+        emEl.textContent = msg.emoji;
+        emEl.classList.add('active');
+        animateEmojiShow(emEl);
+      }
+      sound.playTrapPlant();
+      return;
+    }
+
+    if (msg.type === 'TRAP_ARMED' && msg.room) {
+      applyRoomSnapshot(msg.room);
+      state.phase = 'feedback';
+      setPadsInteractive(false);
+      if (elements.skipTrapBtn) elements.skipTrapBtn.hidden = true;
+      setStatusPrompt(tr('trapArmedHeadline'), tr('trapArmedSubline'));
+      return;
+    }
+
+    if (msg.type === 'MATCH_PODIUM' && msg.room) {
+      applyRoomSnapshot(msg.room);
+      elements.arenaStageCard.classList.remove('is-correct', 'is-incorrect');
+      openPodium({ playFx: true });
+    }
+  }
+
+  // === Real Cross-Device WebSocket Sync ===
+  const roomSync = createRoomSync({
+    onMessage: handleServerMessage,
+    onConnectionChange(isConnected) {
+      state.wsConnected = isConnected;
+      if (state.view === 'lobby') {
+        renderSyncBadge();
       }
     },
   });
 
-  roomSync.connect(state.roomCode);
-
-  function broadcastLobbyState() {
-    roomSync.broadcast('LOBBY_SYNC', {
-      format: state.format === 'solo' ? 'showdown' : state.format,
-      totalRounds: state.totalRounds,
-      lobbyPlayers: state.lobbyPlayers,
-    });
-  }
-
-  function applyRemoteLobbyState(payload) {
-    if (state.view !== 'lobby') return;
-    if (payload.format && MATCH_FORMATS[payload.format]) {
-      state.format = payload.format;
-    }
-    if (payload.totalRounds) {
-      state.totalRounds = payload.totalRounds;
-    }
-    if (Array.isArray(payload.lobbyPlayers) && payload.lobbyPlayers.length >= 2) {
-      state.lobbyPlayers = payload.lobbyPlayers.slice(0, 4).map((p, idx) => ({
-        id: `p${idx + 1}`,
-        name: String(p.name || `Player ${idx + 1}`).slice(0, 14),
-        avatar: AVATARS.includes(p.avatar) ? p.avatar : AVATARS[idx],
-        accent: PLAYER_ACCENTS[idx % PLAYER_ACCENTS.length],
-      }));
-      saveRoster(state.lobbyPlayers);
-    }
-    renderLobby();
-  }
-
-  function applyRemoteScoreSync(payload) {
-    if (state.view !== 'arena' || !Array.isArray(payload.scores)) return;
-    payload.scores.forEach((remote, idx) => {
-      if (state.players[idx] && remote.score > state.players[idx].score) {
-        state.players[idx].score = remote.score;
-      }
-    });
-    renderScoreboard();
-  }
+  roomSync.connect();
 
   // === View Navigation ===
   function setView(nextView) {
@@ -259,7 +832,7 @@ export function createPomicApp(elements) {
     elements.soundToggle.setAttribute('aria-pressed', String(!muted));
     elements.soundToggle.setAttribute(
       'aria-label',
-      muted ? 'Sound off (press M to unmute)' : 'Sound on (press M to mute)'
+      muted ? tr('soundOffAria') : tr('soundOnAria')
     );
     elements.soundToggle.classList.toggle('is-muted', muted);
   }
@@ -286,7 +859,7 @@ export function createPomicApp(elements) {
   // === Home Rendering ===
   function renderHome() {
     if (elements.homeSoloBest) {
-      elements.homeSoloBest.textContent = state.soloBest;
+      elements.homeSoloBest.textContent = num(state.soloBest);
     }
     if (elements.joinCodeInput) {
       elements.joinCodeInput.value = '';
@@ -299,28 +872,49 @@ export function createPomicApp(elements) {
   // === Lobby Rendering ===
   function renderSyncBadge() {
     if (!elements.syncStatusPill) return;
-    const peers = roomSync.getPeerCount();
-    state.peerCount = peers;
-    if (peers > 1) {
-      elements.syncStatusPill.textContent = `🟢 ${peers} Tabs Synced Live`;
-      elements.syncStatusPill.classList.add('is-live');
-    } else {
-      elements.syncStatusPill.textContent = 'Seeded Match Code Ready';
+    if (!state.wsConnected) {
+      elements.syncStatusPill.textContent = tr('syncConnecting');
       elements.syncStatusPill.classList.remove('is-live');
+      return;
     }
+    const onlineCount = state.room?.onlineCount || 1;
+    state.peerCount = onlineCount;
+    elements.syncStatusPill.textContent = tr('syncOnlineCount', {
+      count: num(onlineCount),
+    });
+    elements.syncStatusPill.classList.add('is-live');
+  }
+
+  function scheduleLobbyNameUpdate(slotIdx, value) {
+    if (state.pendingNameTimers[slotIdx]) {
+      clearTimeout(state.pendingNameTimers[slotIdx]);
+    }
+    state.pendingNameTimers[slotIdx] = setTimeout(() => {
+      delete state.pendingNameTimers[slotIdx];
+      roomSync.updatePlayer(slotIdx, { name: value });
+    }, 180);
   }
 
   function renderLobby() {
+    const room = state.room;
+    const isHost = Boolean(room?.isHost);
+    const players = room?.players || [];
+
     if (state.format === 'solo') {
       state.format = 'showdown';
     }
 
-    elements.roomCodeDisplay.textContent = state.roomCode;
+    elements.roomCodeDisplay.textContent = room?.code || state.roomCode;
     renderSyncBadge();
 
-    // Format radios
+    if (elements.rerollCodeBtn) {
+      elements.rerollCodeBtn.hidden = !isHost;
+    }
+
+    // Format radios (host controls room settings)
     elements.formatRadios.forEach((radio) => {
       radio.checked = radio.value === state.format;
+      radio.disabled = !isHost;
     });
 
     // Rounds selector (only relevant in Showdown)
@@ -329,90 +923,181 @@ export function createPomicApp(elements) {
     }
     elements.roundRadios.forEach((radio) => {
       radio.checked = Number(radio.value) === state.totalRounds;
+      radio.disabled = !isHost;
     });
 
-    // Player roster cards
-    elements.lobbyRoster.innerHTML = '';
-    state.lobbyPlayers.forEach((player, idx) => {
-      const card = document.createElement('div');
-      card.className = 'roster-card';
-      card.style.setProperty('--player-accent', player.accent);
+    // Keep mobile keyboard focused if only names/avatars changed
+    const signature = players
+      .map(
+        (p) =>
+          `${p.id}:${p.isHost}:${p.isLocal}:${p.isYou}:${p.isOwnedByYou}:${p.online}:${isHost}`
+      )
+      .join('|');
+    const canPatchInPlace =
+      signature &&
+      signature === state.lobbyRosterSignature &&
+      elements.lobbyRoster.children.length === players.length;
 
-      const topRow = document.createElement('div');
-      topRow.className = 'roster-card-top';
-
-      const avatarBtn = document.createElement('button');
-      avatarBtn.type = 'button';
-      avatarBtn.className = 'avatar-picker-btn';
-      avatarBtn.setAttribute(
-        'aria-label',
-        `Change avatar for ${player.name} (currently ${player.avatar})`
-      );
-      avatarBtn.innerHTML = `<span class="avatar-emoji" aria-hidden="true">${player.avatar}</span><span class="avatar-cycle-hint" aria-hidden="true">↻</span>`;
-      avatarBtn.addEventListener('click', () => {
-        const curIdx = AVATARS.indexOf(player.avatar);
-        player.avatar = AVATARS[(curIdx + 1) % AVATARS.length];
-        sound.playUiTap();
-        saveRoster(state.lobbyPlayers);
-        renderLobby();
-        broadcastLobbyState();
+    if (canPatchInPlace) {
+      players.forEach((player, idx) => {
+        const card = elements.lobbyRoster.children[idx];
+        if (!card) return;
+        const avatarEmoji = card.querySelector('.avatar-emoji');
+        if (avatarEmoji) avatarEmoji.textContent = player.avatar;
+        const avatarBtn = card.querySelector('.avatar-picker-btn');
+        if (avatarBtn) {
+          avatarBtn.setAttribute(
+            'aria-label',
+            tr('changeAvatarAria', { name: player.name, avatar: player.avatar })
+          );
+        }
+        const input = card.querySelector('input[type="text"]');
+        if (input && document.activeElement !== input && input.value !== player.name) {
+          input.value = player.name;
+        }
       });
+    } else {
+      state.lobbyRosterSignature = signature;
+      elements.lobbyRoster.innerHTML = '';
 
-      const slotTag = document.createElement('span');
-      slotTag.className = 'slot-tag';
-      slotTag.textContent = idx === 0 ? 'P1 · Host' : `P${idx + 1}`;
+      players.forEach((player, idx) => {
+        const card = document.createElement('div');
+        card.className = 'roster-card';
+        card.style.setProperty('--player-accent', player.accent);
 
-      topRow.append(avatarBtn, slotTag);
+        const topRow = document.createElement('div');
+        topRow.className = 'roster-card-top';
 
-      if (state.lobbyPlayers.length > 2) {
-        const removeBtn = document.createElement('button');
-        removeBtn.type = 'button';
-        removeBtn.className = 'roster-remove-btn';
-        removeBtn.setAttribute('aria-label', `Remove ${player.name}`);
-        removeBtn.textContent = '✕';
-        removeBtn.addEventListener('click', () => {
-          state.lobbyPlayers.splice(idx, 1);
-          state.lobbyPlayers.forEach((p, i) => {
-            p.id = `p${i + 1}`;
-            p.accent = PLAYER_ACCENTS[i % PLAYER_ACCENTS.length];
-          });
+        const avatarBtn = document.createElement('button');
+        avatarBtn.type = 'button';
+        avatarBtn.className = 'avatar-picker-btn';
+        avatarBtn.disabled = !player.isOwnedByYou;
+        avatarBtn.setAttribute(
+          'aria-label',
+          tr('changeAvatarAria', { name: player.name, avatar: player.avatar })
+        );
+        avatarBtn.innerHTML = player.isOwnedByYou
+          ? `<span class="avatar-emoji" aria-hidden="true">${player.avatar}</span><span class="avatar-cycle-hint" aria-hidden="true">↻</span>`
+          : `<span class="avatar-emoji" aria-hidden="true">${player.avatar}</span>`;
+        avatarBtn.addEventListener('click', () => {
+          if (!player.isOwnedByYou) return;
+          const curIdx = AVATARS.indexOf(player.avatar);
+          const nextAvatar = AVATARS[(curIdx + 1) % AVATARS.length];
           sound.playUiTap();
-          saveRoster(state.lobbyPlayers);
-          renderLobby();
-          broadcastLobbyState();
+          if (player.isYou && state.lobbyPlayers[0]) {
+            state.lobbyPlayers[0].avatar = nextAvatar;
+            saveRoster(state.lobbyPlayers);
+          }
+          roomSync.updatePlayer(idx, { avatar: nextAvatar });
         });
-        topRow.appendChild(removeBtn);
-      }
 
-      const fieldWrap = document.createElement('div');
-      fieldWrap.className = 'roster-field';
+        const metaWrap = document.createElement('div');
+        metaWrap.className = 'roster-slot-meta';
 
-      const inputId = `player-name-${idx}`;
-      const label = document.createElement('label');
-      label.setAttribute('for', inputId);
-      label.textContent = 'Player Name';
+        const slotTag = document.createElement('span');
+        slotTag.className = 'slot-tag';
+        slotTag.textContent = player.isHost
+          ? tr('hostTag')
+          : tr('playerTag', { num: num(idx + 1) });
+        metaWrap.appendChild(slotTag);
 
-      const input = document.createElement('input');
-      input.type = 'text';
-      input.id = inputId;
-      input.name = inputId;
-      input.maxLength = 14;
-      input.value = player.name;
-      input.autocomplete = 'off';
-      input.spellcheck = false;
-      input.addEventListener('input', (e) => {
-        player.name = e.target.value.slice(0, 14) || `Player ${idx + 1}`;
-        saveRoster(state.lobbyPlayers);
-        broadcastLobbyState();
+        if (player.isYou) {
+          const youBadge = document.createElement('span');
+          youBadge.className = 'seat-badge is-you';
+          youBadge.textContent = tr('youTag');
+          metaWrap.appendChild(youBadge);
+        }
+
+        if (player.isLocal) {
+          const localBadge = document.createElement('span');
+          localBadge.className = 'seat-badge';
+          localBadge.textContent = tr('localTag');
+          metaWrap.appendChild(localBadge);
+        } else {
+          const connBadge = document.createElement('span');
+          connBadge.className = `seat-badge ${
+            player.online ? 'is-online' : 'is-offline'
+          }`;
+          connBadge.textContent = player.online
+            ? tr('onlineTag')
+            : tr('offlineTag');
+          metaWrap.appendChild(connBadge);
+        }
+
+        topRow.append(avatarBtn, metaWrap);
+
+        if (isHost && (player.isLocal || !player.isYou)) {
+          const removeBtn = document.createElement('button');
+          removeBtn.type = 'button';
+          removeBtn.className = 'roster-remove-btn';
+          removeBtn.setAttribute(
+            'aria-label',
+            tr('removePlayerAria', { name: player.name })
+          );
+          removeBtn.textContent = '✕';
+          removeBtn.addEventListener('click', () => {
+            sound.playUiTap();
+            roomSync.removePlayer(idx);
+          });
+          topRow.appendChild(removeBtn);
+        }
+
+        const fieldWrap = document.createElement('div');
+        fieldWrap.className = 'roster-field';
+
+        const inputId = `player-name-${idx}`;
+        const label = document.createElement('label');
+        label.setAttribute('for', inputId);
+        label.textContent = tr('playerNameLabel');
+
+        const input = document.createElement('input');
+        input.type = 'text';
+        input.id = inputId;
+        input.name = inputId;
+        input.maxLength = 14;
+        input.value = player.name;
+        input.disabled = !player.isOwnedByYou;
+        input.autocomplete = 'off';
+        input.spellcheck = false;
+        input.addEventListener('input', (e) => {
+          if (!player.isOwnedByYou) return;
+          const cleanName =
+            e.target.value.slice(0, 14) ||
+            tr('defaultPlayerName', { num: num(idx + 1) });
+          if (player.isYou && state.lobbyPlayers[0]) {
+            state.lobbyPlayers[0].name = cleanName;
+            saveRoster(state.lobbyPlayers);
+          }
+          scheduleLobbyNameUpdate(idx, cleanName);
+        });
+
+        fieldWrap.append(label, input);
+        card.append(topRow, fieldWrap);
+        elements.lobbyRoster.appendChild(card);
       });
-
-      fieldWrap.append(label, input);
-      card.append(topRow, fieldWrap);
-      elements.lobbyRoster.appendChild(card);
-    });
+    }
 
     if (elements.addPlayerBtn) {
-      elements.addPlayerBtn.hidden = state.lobbyPlayers.length >= 4;
+      elements.addPlayerBtn.hidden = !isHost || players.length >= 4;
+    }
+
+    if (elements.launchMatchBtn) {
+      elements.launchMatchBtn.disabled = !isHost || players.length < 2;
+    }
+
+    if (elements.lobbyStatusHint) {
+      if (!isHost) {
+        elements.lobbyStatusHint.hidden = false;
+        elements.lobbyStatusHint.textContent = tr('lobbyWaitHost');
+      } else if (players.length < 2) {
+        elements.lobbyStatusHint.hidden = false;
+        elements.lobbyStatusHint.textContent = tr('lobbyNeedPlayers', {
+          code: room?.code || state.roomCode,
+        });
+      } else {
+        elements.lobbyStatusHint.hidden = true;
+        elements.lobbyStatusHint.textContent = '';
+      }
     }
   }
 
@@ -422,7 +1107,7 @@ export function createPomicApp(elements) {
       return [
         {
           id: 'solo',
-          name: 'You',
+          name: tr('youName'),
           avatar: '😎',
           accent: '#ff2e63',
           score: 0,
@@ -441,7 +1126,7 @@ export function createPomicApp(elements) {
     const formatCfg = MATCH_FORMATS[state.format];
     return state.lobbyPlayers.map((p, idx) => ({
       id: p.id,
-      name: p.name.trim() || `Player ${idx + 1}`,
+      name: p.name.trim() || tr('defaultPlayerName', { num: num(idx + 1) }),
       avatar: p.avatar,
       accent: PLAYER_ACCENTS[idx % PLAYER_ACCENTS.length],
       score: 0,
@@ -573,17 +1258,27 @@ export function createPomicApp(elements) {
     if (!player) return;
 
     if (state.format === 'showdown') {
-      elements.arenaRoundBadge.textContent = `Round ${state.round} of ${state.totalRounds}`;
+      elements.arenaRoundBadge.textContent = tr('roundBadge', {
+        round: num(state.round),
+        total: num(state.totalRounds),
+      });
     } else if (state.format === 'trickster') {
-      elements.arenaRoundBadge.textContent = `Trickster · Chain ${state.tricksterChain.length}`;
+      elements.arenaRoundBadge.textContent = tr('tricksterBadge', {
+        len: num(state.tricksterChain.length),
+      });
     } else {
-      elements.arenaRoundBadge.textContent = `Solo Arcade · Level ${state.round}`;
+      elements.arenaRoundBadge.textContent = tr('soloBadge', {
+        round: num(state.round),
+      });
     }
 
     if (player.streak >= 2) {
       const mult = getMultiplier(player.streak);
       elements.arenaStreakBadge.hidden = false;
-      elements.arenaStreakBadge.textContent = `🔥 ${player.streak} Streak · ×${mult}`;
+      elements.arenaStreakBadge.textContent = tr('streakBadge', {
+        streak: num(player.streak),
+        mult: num(mult),
+      });
     } else {
       elements.arenaStreakBadge.hidden = true;
     }
@@ -622,7 +1317,7 @@ export function createPomicApp(elements) {
       `;
     });
 
-    return `<div class="hearts-cluster" role="img" aria-label="${lives} of ${maxLives} lives remaining">${hearts.join('')}</div>`;
+    return `<div class="hearts-cluster" role="img" aria-label="${tr('livesAria', { lives: num(lives), max: num(maxLives) })}">${hearts.join('')}</div>`;
   }
 
   function renderScoreboard(deltaInfo = null, brokenHeartInfo = null) {
@@ -646,7 +1341,7 @@ export function createPomicApp(elements) {
       pill.style.setProperty('--player-accent', p.accent);
 
       const crownHtml = isLeader
-        ? `<span class="leader-crown" aria-label="Current leader">👑</span>`
+        ? `<span class="leader-crown" aria-label="${tr('leaderAria')}">👑</span>`
         : '';
 
       let metaHtml = '';
@@ -658,26 +1353,26 @@ export function createPomicApp(elements) {
           <div class="solo-player-left">
             <div class="rival-avatar" aria-hidden="true">${p.avatar}</div>
             <div class="solo-best-block">
-              <span class="solo-best-label">Best</span>
-              <strong class="solo-best-value">${state.soloBest}</strong>
+              <span class="solo-best-label">${tr('bestLabel')}</span>
+              <strong class="solo-best-value">${num(state.soloBest)}</strong>
             </div>
           </div>
           ${heartsHtml}
           <div class="rival-score-wrap">
-            <span class="rival-score">${p.score}</span>
+            <span class="rival-score">${num(p.score)}</span>
             <span class="rival-delta" aria-hidden="true"></span>
           </div>
         `;
       } else {
         if (p.maxLives > 0) {
           metaHtml = p.eliminated
-            ? `<span class="rival-sub out-tag">Eliminated</span>`
+            ? `<span class="rival-sub out-tag">${tr('eliminatedTag')}</span>`
             : isTurn
-              ? `<span class="rival-sub turn-tag">Up Now</span>`
+              ? `<span class="rival-sub turn-tag">${tr('upNowTag')}</span>`
               : '';
           heartsHtml = renderHeartsHtml(p.lives, p.maxLives, `p${idx}`);
         } else if (isTurn) {
-          metaHtml = `<span class="rival-sub turn-tag">Up Now</span>`;
+          metaHtml = `<span class="rival-sub turn-tag">${tr('upNowTag')}</span>`;
         }
 
         pill.innerHTML = `
@@ -691,7 +1386,7 @@ export function createPomicApp(elements) {
           </div>
           ${heartsHtml}
           <div class="rival-score-wrap">
-            <span class="rival-score">${p.score}</span>
+            <span class="rival-score">${num(p.score)}</span>
             <span class="rival-delta" aria-hidden="true"></span>
           </div>
         `;
@@ -718,9 +1413,10 @@ export function createPomicApp(elements) {
     const canPeek =
       player &&
       state.phase === 'repeat' &&
-      player.peeks > 0;
+      player.peeks > 0 &&
+      isLocalActiveControl();
     elements.peekBtn.disabled = !canPeek;
-    elements.peekCount.textContent = player ? String(player.peeks) : '0';
+    elements.peekCount.textContent = player ? num(player.peeks) : num(0);
   }
 
   function renderProgressTrack({
@@ -861,14 +1557,18 @@ export function createPomicApp(elements) {
 
       elements.handoffAvatar.textContent = player.avatar;
       elements.handoffAvatar.style.setProperty('--player-accent', player.accent);
-      elements.handoffTitle.textContent = `${player.name}'s Turn!`;
+      elements.handoffTitle.textContent = tr('handoffTitle', { name: player.name });
 
       if (state.format === 'trickster') {
         elements.handoffSubtitle.textContent = state.plantedTrap
-          ? `Chain of ${state.currentSequence.length} · Watch out for planted emoji traps!`
-          : `Chain of ${state.currentSequence.length} · Repeat it to plant your own trap!`;
+          ? tr('handoffTricksterTrap', { len: num(state.currentSequence.length) })
+          : tr('handoffTricksterClean', { len: num(state.currentSequence.length) });
       } else {
-        elements.handoffSubtitle.textContent = `Round ${state.round} of ${state.totalRounds} · ${settings.count} colors to master`;
+        elements.handoffSubtitle.textContent = tr('handoffShowdown', {
+          round: num(state.round),
+          total: num(state.totalRounds),
+          count: num(settings.count),
+        });
       }
 
       elements.turnReadyBtn.focus({ preventScroll: true });
@@ -882,6 +1582,16 @@ export function createPomicApp(elements) {
 
   async function confirmTurnReady() {
     if (state.phase !== 'handoff') return;
+    if (state.isOnlineParty) {
+      if (!isLocalActiveControl()) return;
+      sound.playReady();
+      elements.turnReadyBtn.disabled = true;
+      roomSync.turnReady();
+      setTimeout(() => {
+        elements.turnReadyBtn.disabled = false;
+      }, 600);
+      return;
+    }
     sound.playReady();
     elements.handoffOverlay.hidden = true;
     elements.stagePlayArea.classList.remove('is-dimmed');
@@ -894,15 +1604,12 @@ export function createPomicApp(elements) {
     await playSequence(token, settings);
   }
 
-  async function playSequence(token, settings) {
+  async function playSequence(token, settings, { interactiveAfter = true } = {}) {
     state.phase = 'watch';
     setPadsInteractive(false);
     stopTurnTimer();
     clearPadsVisual();
-    setStatusPrompt(
-      '👀 Watch the glowing jewels…',
-      'Remember the colors — ignore the sneaky emojis!'
-    );
+    setStatusPrompt(tr('watchHeadline'), tr('watchSubline'));
 
     await sleep(360);
     if (token !== state.token) return;
@@ -916,7 +1623,6 @@ export function createPomicApp(elements) {
 
       renderProgressTrack({ playingIndex: i });
       pad.classList.add('active');
-      setStageAura(COLOR_META[color].hex);
       animateColorActive(pad);
       animateLogoBeat(elements.brandLogo);
       triggerRipple(pad, color);
@@ -954,25 +1660,88 @@ export function createPomicApp(elements) {
     setStageAura(null);
     renderProgressTrack();
 
+    if (!interactiveAfter) {
+      return;
+    }
+
     state.phase = 'repeat';
     setPadsInteractive(true);
-    setStatusPrompt(
-      `🎯 ${getActivePlayer().name}, repeat the colors!`,
-      'Click the jewels in order'
-    );
+    renderRepeatPrompt();
     startTurnTimer(token, settings.turnTimeMs);
   }
 
   async function handlePadInput(color) {
     if (state.view !== 'arena') return;
 
-    // Trickster Phase 1: Add next color to shared chain
+    // Online cross-device party mode sends validated inputs to the server
+    if (state.isOnlineParty) {
+      if (!isLocalActiveControl()) return;
+
+      if (state.phase === 'sabotage-color') {
+        const pad = padMap[color];
+        setPadsInteractive(false);
+        sound.playColor(color, 260);
+        if (pad) {
+          pad.classList.add('active');
+          animateColorActive(pad);
+          triggerRipple(pad, color);
+        }
+        roomSync.sabotageColor(color);
+        return;
+      }
+
+      if (state.phase === 'sabotage-trap') {
+        setPadsInteractive(false);
+        if (elements.skipTrapBtn) elements.skipTrapBtn.hidden = true;
+        roomSync.sabotageTrap(color);
+        return;
+      }
+
+      if (state.phase !== 'repeat') return;
+      if (state.clickedColors.length >= state.currentSequence.length) return;
+
+      const token = state.token;
+      const pad = padMap[color];
+      const stepIndex = state.clickedColors.length;
+      const expectedColor = state.currentSequence[stepIndex];
+
+      state.clickedColors.push(color);
+      if (pad) {
+        pad.classList.add('active');
+        animateColorActive(pad);
+        triggerRipple(pad, color);
+        setTimeout(() => {
+          if (token === state.token) {
+            pad.classList.remove('active');
+            animateColorIdle(pad);
+          }
+        }, 230);
+      }
+
+      if (color === expectedColor) {
+        sound.playColor(color, 210);
+        renderProgressTrack({ animateLatest: true });
+      } else {
+        setPadsInteractive(false);
+        stopTurnTimer();
+        renderProgressTrack({ animateLatest: true, wrongIndex: stepIndex });
+      }
+
+      if (state.clickedColors.length >= state.currentSequence.length) {
+        setPadsInteractive(false);
+        stopTurnTimer();
+      }
+
+      roomSync.tapPad(color);
+      return;
+    }
+
+    // Solo local mode
     if (state.phase === 'sabotage-color') {
       await handleSabotageAddColor(color);
       return;
     }
 
-    // Trickster Phase 2: Plant emoji decoy trap on chosen pad
     if (state.phase === 'sabotage-trap') {
       await handleSabotagePlantTrap(color);
       return;
@@ -989,7 +1758,6 @@ export function createPomicApp(elements) {
 
     if (pad) {
       pad.classList.add('active');
-      setStageAura(COLOR_META[color].hex);
       animateColorActive(pad);
       triggerRipple(pad, color);
       setTimeout(() => {
@@ -1042,11 +1810,7 @@ export function createPomicApp(elements) {
       }
     }
 
-    roomSync.broadcast('SCORE_SYNC', {
-      scores: state.players.map((p) => ({ id: p.id, score: p.score })),
-    });
-
-    const deltaText = speedBonus > 0 ? `+${earned} ⚡` : `+${earned}`;
+    const deltaText = speedBonus > 0 ? `+${num(earned)} ⚡` : `+${num(earned)}`;
     renderArenaHeader();
     renderScoreboard({
       playerIdx: state.activePlayerIdx,
@@ -1056,18 +1820,21 @@ export function createPomicApp(elements) {
 
     sound.playWin(player.streak >= 3 || state.beatSoloBest);
     celebrateLogo(elements.brandLogo);
-    launchConfetti(elements.confettiLayer, player.streak >= 3 ? 36 : 22);
+    launchConfetti(elements.confettiLayer, player.streak >= 3 ? 34 : 22);
     elements.arenaStageCard.classList.add('is-correct');
     animateArenaFeedback(elements.arenaStageCard, true);
 
     setStatusPrompt(
-      pickRandom(WIN_QUIPS),
+      pickRandom(dict().winQuips),
       speedBonus > 0
-        ? `+${earned} pts (${mult > 1 ? `×${mult} streak + ` : ''}⚡ speed bonus!)`
-        : `+${earned} pts earned!`
+        ? tr('winEarnedSpeed', {
+            earned: num(earned),
+            multPart: mult > 1 ? tr('winEarnedMultPart', { mult: num(mult) }) : '',
+          })
+        : tr('winEarnedPlain', { earned: num(earned) })
     );
 
-    await sleep(780);
+    await sleep(760);
     if (token !== state.token) return;
     elements.arenaStageCard.classList.remove('is-correct');
 
@@ -1079,8 +1846,8 @@ export function createPomicApp(elements) {
       clearPadsVisual();
       setPadsInteractive(true);
       setStatusPrompt(
-        '😈 Trickster Time! Add 1 color to the chain',
-        `Tap any jewel to extend the sequence for ${nextRival.name}`
+        tr('sabotageColorHeadline'),
+        tr('sabotageColorSubline', { name: nextRival.name })
       );
       return;
     }
@@ -1113,8 +1880,8 @@ export function createPomicApp(elements) {
     setPadsInteractive(true);
     if (elements.skipTrapBtn) elements.skipTrapBtn.hidden = false;
     setStatusPrompt(
-      `🎭 Plant a sneaky emoji decoy for ${nextRival.name}!`,
-      'Tap a decoy jewel where an emoji will pop on the final beat'
+      tr('sabotageTrapHeadline', { name: nextRival.name }),
+      tr('sabotageTrapSubline')
     );
   }
 
@@ -1137,7 +1904,7 @@ export function createPomicApp(elements) {
       animateEmojiShow(emEl);
     }
     sound.playTrapPlant();
-    setStatusPrompt('🤫 Trap armed!', 'Passing the spotlight…');
+    setStatusPrompt(tr('trapArmedHeadline'), tr('trapArmedSubline'));
 
     await sleep(600);
     if (token !== state.token) return;
@@ -1148,8 +1915,14 @@ export function createPomicApp(elements) {
   async function skipSabotageTrap() {
     if (state.phase !== 'sabotage-trap') return;
     if (elements.skipTrapBtn) elements.skipTrapBtn.hidden = true;
-    state.plantedTrap = null;
     sound.playUiTap();
+    if (state.isOnlineParty) {
+      if (!isLocalActiveControl()) return;
+      setPadsInteractive(false);
+      roomSync.sabotageSkip();
+      return;
+    }
+    state.plantedTrap = null;
     await advanceAfterTurn();
   }
 
@@ -1193,14 +1966,14 @@ export function createPomicApp(elements) {
     elements.arenaStageCard.classList.add('is-incorrect');
     animateArenaFeedback(elements.arenaStageCard, false);
 
-    const expectedName = COLOR_META[expectedColor]?.label || expectedColor;
+    const expectedName = dict().colors?.[expectedColor] || expectedColor;
     let roastHeadline;
     if (player.eliminated) {
-      roastHeadline = pickRandom(ELIMINATED_ROASTS);
+      roastHeadline = pickRandom(dict().eliminatedRoasts);
     } else if (player.maxLives > 0 && player.lives === 1) {
-      roastHeadline = pickRandom(LAST_HEART_ROASTS);
+      roastHeadline = pickRandom(dict().lastHeartRoasts);
     } else {
-      roastHeadline = pickRandom(MISS_QUIPS);
+      roastHeadline = pickRandom(dict().missQuips);
     }
 
     // Personalize roast in multiplayer
@@ -1208,16 +1981,22 @@ export function createPomicApp(elements) {
       roastHeadline = `${player.name}: ${roastHeadline}`;
     }
 
-    let stingDetail = `Step ${stepIndex + 1} needed ${expectedName}`;
+    let stingDetail = tr('mistakeStepNeeded', {
+      step: num(stepIndex + 1),
+      color: expectedName,
+    });
     if (player.eliminated) {
-      stingDetail += ' · Run terminated — no more progress!';
+      stingDetail += tr('mistakeEliminated');
     } else if (state.format === 'solo') {
       stingDetail +=
         scorePenalty > 0
-          ? ` · -${scorePenalty} pts & stuck on Level ${state.round}!`
-          : ` · Stuck on Level ${state.round} — 0 pts!`;
+          ? tr('mistakeSoloPenalty', {
+              penalty: num(scorePenalty),
+              round: num(state.round),
+            })
+          : tr('mistakeSoloZero', { round: num(state.round) });
     } else {
-      stingDetail += ' · 0 pts & streak wiped!';
+      stingDetail += tr('mistakeParty');
     }
 
     setStatusPrompt(roastHeadline, stingDetail, { isRoast: true });
@@ -1225,10 +2004,10 @@ export function createPomicApp(elements) {
     const deltaInfo = {
       playerIdx: state.activePlayerIdx,
       text: player.eliminated
-        ? 'OUT! 💀'
+        ? tr('deltaOut')
         : scorePenalty > 0
-          ? `-${scorePenalty} 💀`
-          : 'NOPE! 💀',
+          ? `-${num(scorePenalty)} 💀`
+          : tr('deltaNope'),
       isPositive: false,
     };
 
@@ -1299,6 +2078,14 @@ export function createPomicApp(elements) {
     const player = getActivePlayer();
     if (!player || state.phase !== 'repeat' || player.peeks <= 0) return;
 
+    if (state.isOnlineParty) {
+      if (!isLocalActiveControl()) return;
+      setPadsInteractive(false);
+      stopTurnTimer();
+      roomSync.turnPeek();
+      return;
+    }
+
     player.peeks--;
     state.clickedColors = [];
     const token = ++state.token;
@@ -1317,28 +2104,26 @@ export function createPomicApp(elements) {
   // === Act 5: Victory Podium ===
   function computePlayerAward(player, idx, sorted) {
     if (state.format === 'solo') {
-      if (state.beatSoloBest && player.score > 0) return '🏆 New Personal Best';
-      if (player.score === 0) return '🐠 Goldfish Memory';
-      return '🫠 Almost Had It';
+      if (state.beatSoloBest && player.score > 0) return tr('awardSoloBest');
+      if (player.score === 0) return tr('awardSoloZero');
+      return tr('awardSoloAlmost');
     }
-    if (idx === 0) return '👑 Grand Champion';
+    if (idx === 0) return tr('awardChamp');
     const topSpeed = Math.max(...sorted.map((p) => p.speedBonusTotal));
     if (player.speedBonusTotal > 0 && player.speedBonusTotal === topSpeed) {
-      return '⚡ Speed Demon';
+      return tr('awardSpeed');
     }
     const topTraps = Math.max(...sorted.map((p) => p.trapsPlanted));
     if (player.trapsPlanted > 0 && player.trapsPlanted === topTraps) {
-      return '🎭 Master Trickster';
+      return tr('awardTrickster');
     }
     if (player.bestStreak >= 2) {
-      return '🧠 Iron Focus';
+      return tr('awardFocus');
     }
-    return '🪩 Party Star';
+    return tr('awardStar');
   }
 
-  function openPodium() {
-    setView('podium');
-
+  function renderPodiumContent({ playFx = false } = {}) {
     const sorted = [...state.players].sort((a, b) => {
       if (b.eliminated !== a.eliminated && state.format === 'trickster') {
         return a.eliminated ? 1 : -1;
@@ -1351,34 +2136,64 @@ export function createPomicApp(elements) {
 
     if (state.format === 'solo') {
       if (state.beatSoloBest && winner.score > 0) {
-        sound.playPodiumFanfare();
-        launchConfetti(elements.confettiLayer, 52);
-        elements.podiumHeading.textContent = '🏆 New High Score!';
-        elements.podiumSubtitle.textContent = `Stalled out on Level ${state.round} — not bad before you choked!`;
+        if (playFx) {
+          sound.playPodiumFanfare();
+          launchConfetti(elements.confettiLayer, 48);
+        }
+        elements.podiumHeading.textContent = tr('soloHighScoreTitle');
+        elements.podiumSubtitle.textContent = tr('soloHighScoreSub', {
+          round: num(state.round),
+        });
       } else {
-        sound.playRoast(true);
-        elements.podiumHeading.textContent = '💀 Roasted & Benched!';
-        elements.podiumSubtitle.textContent = `${pickRandom(ELIMINATED_ROASTS)} (Stopped on Level ${state.round})`;
+        if (playFx) {
+          sound.playRoast(true);
+        }
+        elements.podiumHeading.textContent = tr('soloRoastedTitle');
+        elements.podiumSubtitle.textContent = tr('soloRoastedSub', {
+          roast: pickRandom(dict().eliminatedRoasts),
+          round: num(state.round),
+        });
       }
-      elements.podiumLobbyBtn.textContent = 'Try Party Mode';
+      elements.podiumLobbyBtn.textContent = tr('tryPartyBtn');
+      elements.rematchBtn.hidden = false;
+      elements.podiumLobbyBtn.hidden = false;
+      if (elements.podiumWaitNote) elements.podiumWaitNote.hidden = true;
     } else {
-      sound.playPodiumFanfare();
-      launchConfetti(elements.confettiLayer, 52);
+      if (playFx) {
+        sound.playPodiumFanfare();
+        launchConfetti(elements.confettiLayer, 48);
+      }
       const isTie =
         sorted.length > 1 &&
         sorted[0].score === sorted[1].score &&
         sorted[0].eliminated === sorted[1].eliminated;
       elements.podiumHeading.textContent = isTie
-        ? `🤝 Photo-Finish Tie!`
-        : `${winner.avatar} ${winner.name} Takes the Crown!`;
+        ? tr('tieTitle')
+        : tr('crownTitle', { avatar: winner.avatar, name: winner.name });
       elements.podiumSubtitle.textContent =
         state.format === 'trickster'
-          ? `Survived a chain of ${state.tricksterChain.length} colors in Trickster Duel!`
-          : `Completed ${state.totalRounds} rounds in Room ${state.roomCode}`;
-      elements.podiumLobbyBtn.textContent = 'Edit Party Lobby';
+          ? tr('tricksterPodiumSub', {
+              len: num(
+                state.room?.match?.tricksterChainLength ||
+                  state.tricksterChain.length
+              ),
+            })
+          : tr('showdownPodiumSub', {
+              rounds: num(state.totalRounds),
+              code: state.roomCode,
+            });
+      elements.podiumLobbyBtn.textContent = tr('editLobbyBtn');
+
+      const isHost = !state.isOnlineParty || Boolean(state.room?.isHost);
+      elements.rematchBtn.hidden = !isHost;
+      elements.podiumLobbyBtn.hidden = !isHost;
+      if (elements.podiumWaitNote) {
+        elements.podiumWaitNote.hidden = isHost;
+        elements.podiumWaitNote.textContent = tr('podiumWaitHost');
+      }
     }
 
-    const medals = ['🥇 1st', '🥈 2nd', '🥉 3rd', '4th'];
+    const medals = dict().medals;
     elements.podiumGrid.innerHTML = '';
 
     sorted.forEach((p, rankIdx) => {
@@ -1393,7 +2208,7 @@ export function createPomicApp(elements) {
       const award = computePlayerAward(p, rankIdx, sorted);
       const rankHtml = isSolo
         ? ''
-        : `<span class="podium-rank">${medals[rankIdx] || `#${rankIdx + 1}`}</span>`;
+        : `<span class="podium-rank">${medals[rankIdx] || `#${num(rankIdx + 1)}`}</span>`;
 
       card.innerHTML = `
         ${rankHtml}
@@ -1402,12 +2217,12 @@ export function createPomicApp(elements) {
         <span class="podium-award">${award}</span>
         <div class="podium-stats">
           <div>
-            <span class="podium-stat-label">Score</span>
-            <strong class="podium-stat-val">${p.score}</strong>
+            <span class="podium-stat-label">${tr('scoreLabel')}</span>
+            <strong class="podium-stat-val">${num(p.score)}</strong>
           </div>
           <div>
-            <span class="podium-stat-label">Best Streak</span>
-            <strong class="podium-stat-val">🔥 ${p.bestStreak}</strong>
+            <span class="podium-stat-label">${tr('bestStreakLabel')}</span>
+            <strong class="podium-stat-val">🔥 ${num(p.bestStreak)}</strong>
           </div>
         </div>
       `;
@@ -1415,15 +2230,63 @@ export function createPomicApp(elements) {
     });
   }
 
+  function openPodium({ playFx = true } = {}) {
+    setView('podium');
+    renderPodiumContent({ playFx });
+  }
+
+  async function copyTextWithFallback(text) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        const ok = document.execCommand('copy');
+        document.body.removeChild(ta);
+        return ok;
+      } catch {
+        return false;
+      }
+    }
+  }
+
+  function leavePartyIfActive() {
+    if (state.isOnlineParty || state.room) {
+      roomSync.leaveRoom();
+      state.room = null;
+      state.isOnlineParty = false;
+      state.lobbyRosterSignature = '';
+    }
+  }
+
+  function createHostPartyRoom() {
+    const profile = getLocalProfile();
+    state.isOnlineParty = true;
+    state.format = state.format === 'trickster' ? 'trickster' : 'showdown';
+    roomSync.createRoom({
+      name: profile.name,
+      avatar: profile.avatar,
+      format: state.format,
+      totalRounds: state.totalRounds,
+    });
+  }
+
   // === Event Wiring ===
   elements.goPartyBtn.addEventListener('click', () => {
     sound.playUiTap();
-    state.format = 'showdown';
-    setView('lobby');
+    createHostPartyRoom();
   });
 
   elements.goSoloBtn.addEventListener('click', () => {
     sound.playUiTap();
+    leavePartyIfActive();
     startMatch('solo');
   });
 
@@ -1431,19 +2294,22 @@ export function createPomicApp(elements) {
     e.preventDefault();
     const code = normalizeRoomCode(elements.joinCodeInput.value);
     if (code.length < 4) {
-      elements.joinCodeError.textContent =
-        'Enter a 4-character Room Code (e.g. K7M2).';
+      elements.joinCodeError.textContent = tr('joinCodeError');
       elements.joinCodeInput.setAttribute('aria-invalid', 'true');
       elements.joinCodeInput.focus();
       return;
     }
     elements.joinCodeInput.removeAttribute('aria-invalid');
     elements.joinCodeError.textContent = '';
-    state.roomCode = code;
-    roomSync.connect(code);
+    const profile = getLocalProfile();
+    state.joiningPending = true;
+    state.isOnlineParty = true;
     sound.playReady();
-    state.format = 'showdown';
-    setView('lobby');
+    roomSync.joinRoom({
+      code,
+      name: profile.name,
+      avatar: profile.avatar,
+    });
   });
 
   elements.joinCodeInput.addEventListener('input', () => {
@@ -1453,71 +2319,68 @@ export function createPomicApp(elements) {
 
   elements.copyCodeBtn.addEventListener('click', async () => {
     sound.playUiTap();
-    try {
-      await navigator.clipboard.writeText(state.roomCode);
-      elements.copyCodeBtn.textContent = 'Copied ✓';
-      setTimeout(() => {
-        elements.copyCodeBtn.textContent = 'Copy Code';
-      }, 1500);
-    } catch {
-      elements.copyCodeBtn.textContent = state.roomCode;
-    }
+    const code = state.room?.code || state.roomCode;
+    const ok = await copyTextWithFallback(code);
+    elements.copyCodeBtn.textContent = ok ? tr('copiedCode') : code;
+    setTimeout(() => {
+      elements.copyCodeBtn.textContent = tr('copyCode');
+    }, 1500);
   });
 
+  if (elements.copyLinkBtn) {
+    elements.copyLinkBtn.addEventListener('click', async () => {
+      sound.playUiTap();
+      const code = state.room?.code || state.roomCode;
+      const inviteUrl = `${window.location.origin}${window.location.pathname}?room=${encodeURIComponent(code)}`;
+      const ok = await copyTextWithFallback(inviteUrl);
+      elements.copyLinkBtn.textContent = ok ? tr('copiedLink') : code;
+      setTimeout(() => {
+        elements.copyLinkBtn.textContent = tr('copyLink');
+      }, 1700);
+    });
+  }
+
   elements.rerollCodeBtn.addEventListener('click', () => {
+    if (!state.room?.isHost) return;
     sound.playUiTap();
-    state.roomCode = generateRoomCode();
-    roomSync.connect(state.roomCode);
-    renderLobby();
+    roomSync.rerollCode();
   });
 
   elements.addPlayerBtn.addEventListener('click', () => {
-    if (state.lobbyPlayers.length >= 4) return;
-    const idx = state.lobbyPlayers.length;
-    const preset = DEFAULT_PLAYER_PRESETS[idx];
-    const usedAvatars = new Set(state.lobbyPlayers.map((p) => p.avatar));
-    const uniqueAvatar =
-      (!usedAvatars.has(preset.avatar) && preset.avatar) ||
-      AVATARS.find((a) => !usedAvatars.has(a)) ||
-      preset.avatar;
-    state.lobbyPlayers.push({
-      id: `p${idx + 1}`,
-      name: preset.name,
-      avatar: uniqueAvatar,
-      accent: PLAYER_ACCENTS[idx % PLAYER_ACCENTS.length],
-    });
+    if (!state.room?.isHost || state.room.players.length >= 4) return;
+    const nextNum = state.room.players.length + 1;
     sound.playUiTap();
-    saveRoster(state.lobbyPlayers);
-    renderLobby();
-    broadcastLobbyState();
+    roomSync.addLocalPlayer(tr('defaultPlayerName', { num: num(nextNum) }));
   });
 
   elements.formatRadios.forEach((radio) => {
     radio.addEventListener('change', (e) => {
+      if (!state.room?.isHost) return;
       state.format = e.target.value;
       sound.playUiTap();
-      renderLobby();
-      broadcastLobbyState();
+      roomSync.updateSettings({ format: state.format });
     });
   });
 
   elements.roundRadios.forEach((radio) => {
     radio.addEventListener('change', (e) => {
+      if (!state.room?.isHost) return;
       state.totalRounds = Number(e.target.value);
       sound.playUiTap();
-      broadcastLobbyState();
+      roomSync.updateSettings({ totalRounds: state.totalRounds });
     });
   });
 
   elements.lobbyBackBtn.addEventListener('click', () => {
     sound.playUiTap();
+    leavePartyIfActive();
     setView('home');
   });
 
   elements.launchMatchBtn.addEventListener('click', () => {
+    if (!state.room?.isHost || state.room.players.length < 2) return;
     sound.playReady();
-    state.matchNumber++;
-    startMatch(state.format);
+    roomSync.startMatch();
   });
 
   elements.turnReadyBtn.addEventListener('click', () => {
@@ -1526,13 +2389,19 @@ export function createPomicApp(elements) {
 
   elements.arenaExitBtn.addEventListener('click', () => {
     sound.playUiTap();
-    setView(state.format === 'solo' ? 'home' : 'lobby');
+    if (state.isOnlineParty) {
+      leavePartyIfActive();
+      setView('home');
+      return;
+    }
+    setView('home');
   });
 
   elements.brandHomeBtn.addEventListener('click', () => {
     sound.playUiTap();
     celebrateLogo(elements.brandLogo);
     if (state.view !== 'home') {
+      leavePartyIfActive();
       setView('home');
     }
   });
@@ -1555,20 +2424,47 @@ export function createPomicApp(elements) {
 
   elements.rematchBtn.addEventListener('click', () => {
     sound.playReady();
+    if (state.isOnlineParty) {
+      if (!state.room?.isHost) return;
+      roomSync.startMatch();
+      return;
+    }
     state.matchNumber++;
     startMatch(state.format);
   });
 
   elements.podiumLobbyBtn.addEventListener('click', () => {
     sound.playUiTap();
-    state.format = 'showdown';
-    setView('lobby');
+    if (state.isOnlineParty) {
+      if (!state.room?.isHost) return;
+      roomSync.returnToLobby();
+      return;
+    }
+    createHostPartyRoom();
   });
 
   elements.podiumHomeBtn.addEventListener('click', () => {
     sound.playUiTap();
+    leavePartyIfActive();
     setView('home');
   });
+
+  if (elements.langToggle) {
+    elements.langToggle.addEventListener('click', () => {
+      state.lang = state.lang === 'fa' ? 'en' : 'fa';
+      saveLang(state.lang);
+      sound.playUiTap();
+      // Update untouched default names when toggling languages
+      state.lobbyPlayers.forEach((p, idx) => {
+        const enDef = `Player ${idx + 1}`;
+        const faDef = `بازیکن ${toLocaleDigits('fa', idx + 1)}`;
+        if (p.name === enDef || p.name === faDef) {
+          p.name = tr('defaultPlayerName', { num: num(idx + 1) });
+        }
+      });
+      updateLangUI();
+    });
+  }
 
   elements.soundToggle.addEventListener('click', () => {
     sound.toggleMute();
@@ -1649,9 +2545,33 @@ export function createPomicApp(elements) {
   });
 
   // Initialize
-  updateSoundUI();
+  updateLangUI();
   updateShapesUI();
   renderHome();
+
+  // Auto-join when opening a shared ?room=XXXX invite link
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const inviteCode = normalizeRoomCode(params.get('room') || '');
+    if (inviteCode.length === 4) {
+      if (elements.joinCodeInput) elements.joinCodeInput.value = inviteCode;
+      params.delete('room');
+      const nextUrl = `${window.location.pathname}${
+        params.toString() ? `?${params.toString()}` : ''
+      }${window.location.hash}`;
+      window.history.replaceState({}, '', nextUrl);
+      const profile = getLocalProfile();
+      state.joiningPending = true;
+      state.isOnlineParty = true;
+      roomSync.joinRoom({
+        code: inviteCode,
+        name: profile.name,
+        avatar: profile.avatar,
+      });
+    }
+  } catch {
+    // Ignore malformed invite URL
+  }
 }
 
 function escapeHtml(str) {

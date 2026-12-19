@@ -1,4 +1,4 @@
-import { createPomicApp } from './js/game.js?v=7';
+import { createPomicApp } from './js/game.js?v=12';
 
 document.addEventListener('DOMContentLoaded', () => {
   const elements = {
@@ -6,6 +6,7 @@ document.addEventListener('DOMContentLoaded', () => {
     confettiLayer: document.querySelector('.confetti-layer'),
     brandHomeBtn: document.querySelector('#brand-home-btn'),
     brandLogo: document.querySelector('.brand-logo'),
+    langToggle: document.querySelector('#lang-toggle'),
     soundToggle: document.querySelector('#sound-toggle'),
     shapesToggle: document.querySelector('#shapes-toggle'),
     helpBtn: document.querySelector('#help-button'),
@@ -32,6 +33,7 @@ document.addEventListener('DOMContentLoaded', () => {
     lobbyHeading: document.querySelector('#lobby-heading'),
     roomCodeDisplay: document.querySelector('#room-code-display'),
     copyCodeBtn: document.querySelector('#btn-copy-code'),
+    copyLinkBtn: document.querySelector('#btn-copy-link'),
     rerollCodeBtn: document.querySelector('#btn-reroll-code'),
     syncStatusPill: document.querySelector('#sync-status-pill'),
     lobbyRoster: document.querySelector('#lobby-roster'),
@@ -40,6 +42,7 @@ document.addEventListener('DOMContentLoaded', () => {
     roundsFieldset: document.querySelector('#rounds-fieldset'),
     roundRadios: document.querySelectorAll('input[name="round-count"]'),
     lobbyBackBtn: document.querySelector('#btn-lobby-back'),
+    lobbyStatusHint: document.querySelector('#lobby-status-hint'),
     launchMatchBtn: document.querySelector('#btn-launch-match'),
 
     // Arena
@@ -73,6 +76,7 @@ document.addEventListener('DOMContentLoaded', () => {
     rematchBtn: document.querySelector('#btn-rematch'),
     podiumLobbyBtn: document.querySelector('#btn-podium-lobby'),
     podiumHomeBtn: document.querySelector('#btn-podium-home'),
+    podiumWaitNote: document.querySelector('#podium-wait-note'),
   };
 
   createPomicApp(elements);

@@ -2,13 +2,14 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#100b19" />
     <meta
       name="description"
       content="pomic is a multiplayer color memory and emoji mind-games arcade for 1 to 4 players with seeded room codes, Fair Showdown, and Trickster Duel."
     />
     <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
-    <link rel="stylesheet" href="./styles.css?v=8" />
+    <link rel="stylesheet" href="./styles.css?v=11" />
     <title>pomic: Multiplayer Color Memory &amp; Emoji Mind-Games</title>
   </head>
   <body>
@@ -22,6 +23,7 @@
         id="brand-home-btn"
         class="brand-button"
         aria-label="pomic home"
+        data-i18n-aria-label="brandHomeAria"
       >
         <img
           src="./favicon.svg"
@@ -31,10 +33,19 @@
           height="42"
         />
         <span class="brand-wordmark">pomic</span>
-        <span class="brand-tag">Party Edition</span>
+        <span class="brand-tag" data-i18n="brandTag">Party Edition</span>
       </button>
 
-      <div class="header-tools" role="group" aria-label="Preferences and rules">
+      <div class="header-tools" role="group" aria-label="Preferences and rules" data-i18n-aria-label="headerToolsAria">
+        <button
+          id="lang-toggle"
+          class="tool-btn lang-toggle-btn"
+          type="button"
+          aria-label="Switch language to Persian"
+        >
+          <span class="lang-label">فارسی</span>
+        </button>
+
         <button
           id="sound-toggle"
           class="tool-btn"
@@ -74,7 +85,7 @@
             <line x1="22" y1="9" x2="16" y2="15" />
             <line x1="16" y1="9" x2="22" y2="15" />
           </svg>
-          <span class="tool-label">Sound</span>
+          <span class="tool-label" data-i18n="soundLabel">Sound</span>
         </button>
 
         <button
@@ -82,9 +93,10 @@
           class="tool-btn"
           type="button"
           aria-label="How to play"
+          data-i18n-aria-label="rulesAria"
         >
           <span aria-hidden="true" class="help-q">?</span>
-          <span class="tool-label">Rules</span>
+          <span class="tool-label" data-i18n="rulesLabel">Rules</span>
         </button>
       </div>
     </header>
@@ -101,11 +113,11 @@
             <span class="mini-gem orange"></span>
           </div>
 
-          <h1 id="home-heading" class="hero-title" tabindex="-1">
+          <h1 id="home-heading" class="hero-title" tabindex="-1" data-i18n-html="heroTitleHtml">
             Remember the colors.<br />
             Outsmart the emojis.
           </h1>
-          <p class="hero-lead">
+          <p class="hero-lead" data-i18n="heroLead">
             A vibrant memory and mind-games showdown for 1 to 4 players. Race
             seeded rounds together or plant sneaky emoji traps for your friends.
           </p>
@@ -115,7 +127,7 @@
           <!-- Featured Multiplayer Card -->
           <article class="bento-card featured-party-card">
             <div class="bento-top">
-              <span class="pill-chip party-chip">2 to 4 players, local or synced</span>
+              <span class="pill-chip party-chip" data-i18n="partyChip">2 to 4 players, local or synced</span>
               <div class="player-tokens-preview" aria-hidden="true">
                 <span class="preview-token token-1">P1</span>
                 <span class="preview-token token-2">P2</span>
@@ -125,15 +137,15 @@
             </div>
 
             <div class="bento-copy">
-              <h2>Party Multiplayer</h2>
-              <p>
+              <h2 data-i18n="partyTitle">Party Multiplayer</h2>
+              <p data-i18n-html="partyDescHtml">
                 Compete in <strong>Fair Showdown</strong> for speed and streak
                 multipliers, or play <strong>Trickster Duel</strong> where you
                 extend the chain and plant emoji decoys for the next player.
               </p>
             </div>
 
-            <button type="button" id="btn-go-party" class="btn-primary btn-lg">
+            <button type="button" id="btn-go-party" class="btn-primary btn-lg" data-i18n="createPartyBtn">
               Create Party Lobby
             </button>
           </article>
@@ -141,21 +153,21 @@
           <!-- Solo Arcade Card -->
           <article class="bento-card solo-card">
             <div class="bento-top">
-              <span class="pill-chip solo-chip">1 player</span>
+              <span class="pill-chip solo-chip" data-i18n="soloChip">1 player</span>
               <span class="best-score-chip">
-                Best <strong id="home-solo-best">0</strong>
+                <span data-i18n="bestLabel">Best</span> <strong id="home-solo-best">0</strong>
               </span>
             </div>
 
             <div class="bento-copy">
-              <h2>Solo Arcade</h2>
-              <p>
+              <h2 data-i18n="soloTitle">Solo Arcade</h2>
+              <p data-i18n="soloDesc">
                 Three hearts, rising speeds, combo multipliers, and earnable
                 Peek replays. How high can you climb?
               </p>
             </div>
 
-            <button type="button" id="btn-go-solo" class="btn-outline btn-lg">
+            <button type="button" id="btn-go-solo" class="btn-outline btn-lg" data-i18n="playSoloBtn">
               Play Solo Run
             </button>
           </article>
@@ -163,12 +175,12 @@
           <!-- Join / Match Code Card -->
           <article class="bento-card code-card">
             <div class="bento-top">
-              <span class="pill-chip code-chip">Multi-tab and seed sync</span>
+              <span class="pill-chip code-chip" data-i18n="codeChip">Multi-tab and seed sync</span>
             </div>
 
             <div class="bento-copy">
-              <h2>Join via Room Code</h2>
-              <p>
+              <h2 data-i18n="codeTitle">Join via Room Code</h2>
+              <p data-i18n="codeDesc">
                 Enter a 4-character code to sync live across tabs or play the
                 exact same seeded match across devices.
               </p>
@@ -176,7 +188,7 @@
 
             <form id="join-code-form" class="code-join-form" action="#" novalidate>
               <div class="code-input-group">
-                <label for="join-code-input" class="code-input-label">
+                <label for="join-code-input" class="code-input-label" data-i18n="codeInputLabel">
                   4-character room code
                 </label>
                 <div class="code-input-row">
@@ -186,6 +198,7 @@
                     name="room_code"
                     maxlength="4"
                     placeholder="K7M2"
+                    dir="ltr"
                     autocomplete="off"
                     autocorrect="off"
                     autocapitalize="characters"
@@ -193,7 +206,7 @@
                     enterkeyhint="go"
                     aria-describedby="join-code-error"
                   />
-                  <button type="submit" class="btn-accent-outline">Join</button>
+                  <button type="submit" class="btn-accent-outline" data-i18n="joinBtn">Join</button>
                 </div>
                 <p
                   id="join-code-error"
@@ -210,27 +223,32 @@
       <section id="view-lobby" class="screen-view lobby-view" hidden>
         <div class="lobby-header-card">
           <div>
-            <h1 id="lobby-heading" tabindex="-1">Party Lobby</h1>
-            <p class="lobby-subtitle">Customize your crew, mode, and room code.</p>
+            <h1 id="lobby-heading" tabindex="-1" data-i18n="lobbyTitle">Party Lobby</h1>
+            <p class="lobby-subtitle" data-i18n="lobbySubtitle">Customize your crew, mode, and room code.</p>
           </div>
 
           <div class="room-ticket">
             <div class="room-ticket-main">
-              <span class="ticket-label">Room code</span>
-              <strong id="room-code-display" class="ticket-code">K7M2</strong>
+              <span class="ticket-label" data-i18n="roomCodeLabel">Room code</span>
+              <strong id="room-code-display" class="ticket-code" dir="ltr">K7M2</strong>
               <span id="sync-status-pill" class="sync-pill">
                 Seeded match code ready
               </span>
             </div>
             <div class="room-ticket-actions">
-              <button type="button" id="btn-copy-code" class="btn-ghost-sm">
+              <button type="button" id="btn-copy-code" class="btn-ghost-sm" data-i18n="copyCode">
                 Copy Code
+              </button>
+              <button type="button" id="btn-copy-link" class="btn-ghost-sm" data-i18n="copyLink">
+                Invite Link
               </button>
               <button
                 type="button"
                 id="btn-reroll-code"
                 class="btn-ghost-sm"
                 aria-label="Generate new room code"
+                data-i18n="newCode"
+                data-i18n-aria-label="newCodeAria"
               >
                 New Code
               </button>
@@ -240,22 +258,22 @@
 
         <div class="lobby-section">
           <div class="section-heading-row">
-            <h2>Players (2 to 4)</h2>
-            <span class="section-hint">Click any avatar to switch character</span>
+            <h2 data-i18n="playersHeading">Players (2 to 4)</h2>
+            <span class="section-hint" data-i18n="playersHint">Tap any avatar to switch character</span>
           </div>
 
           <div class="roster-grid-wrap">
             <div id="lobby-roster" class="roster-grid"></div>
             <button type="button" id="btn-add-player" class="add-player-card">
               <span class="add-plus" aria-hidden="true">+</span>
-              <span>Add Player</span>
+              <span data-i18n="addPlayer">Add Player</span>
             </button>
           </div>
         </div>
 
         <div class="lobby-rules-row">
           <fieldset class="format-fieldset">
-            <legend>Choose Game Mode</legend>
+            <legend data-i18n="chooseModeLegend">Choose Game Mode</legend>
             <div class="format-cards">
               <div class="radio-card">
                 <input
@@ -268,10 +286,10 @@
                 />
                 <label for="fmt-showdown" class="radio-card-label">
                   <span class="radio-card-head">
-                    <strong>Fair Showdown</strong>
-                    <span class="mini-tag">Points race</span>
+                    <strong data-i18n="fmtShowdownName">Fair Showdown</strong>
+                    <span class="mini-tag" data-i18n="fmtShowdownTag">Points race</span>
                   </span>
-                  <span class="radio-card-desc">
+                  <span class="radio-card-desc" data-i18n="fmtShowdownDesc">
                     Equal-difficulty seeded sequences every round. Fast recall
                     and streaks multiply your score.
                   </span>
@@ -288,10 +306,10 @@
                 />
                 <label for="fmt-trickster" class="radio-card-label">
                   <span class="radio-card-head">
-                    <strong>Trickster Duel</strong>
-                    <span class="mini-tag sabotage-tag">Pass and sabotage</span>
+                    <strong data-i18n="fmtTricksterName">Trickster Duel</strong>
+                    <span class="mini-tag sabotage-tag" data-i18n="fmtTricksterTag">Pass and sabotage</span>
                   </span>
-                  <span class="radio-card-desc">
+                  <span class="radio-card-desc" data-i18n="fmtTricksterDesc">
                     Two hearts each. Repeat the shared chain, add one new color,
                     and plant a sneaky emoji decoy for the next player.
                   </span>
@@ -301,7 +319,7 @@
           </fieldset>
 
           <fieldset id="rounds-fieldset" class="rounds-fieldset">
-            <legend>Match Length</legend>
+            <legend data-i18n="matchLengthLegend">Match Length</legend>
             <div class="rounds-pills">
               <div class="pill-radio">
                 <input
@@ -312,7 +330,7 @@
                   class="visually-hidden"
                   checked
                 />
-                <label for="rounds-3">3 rounds (Quick)</label>
+                <label for="rounds-3" data-i18n="rounds3">3 rounds (Quick)</label>
               </div>
               <div class="pill-radio">
                 <input
@@ -322,7 +340,7 @@
                   value="5"
                   class="visually-hidden"
                 />
-                <label for="rounds-5">5 rounds (Championship)</label>
+                <label for="rounds-5" data-i18n="rounds5">5 rounds (Championship)</label>
               </div>
             </div>
           </fieldset>
@@ -330,12 +348,13 @@
 
         <div class="lobby-footer">
           <button type="button" id="btn-lobby-back" class="btn-outline">
-            <svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+            <svg class="icon-back" aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
               <polyline points="15 18 9 12 15 6" />
             </svg>
-            <span>Back</span>
+            <span data-i18n="backBtn">Back</span>
           </button>
-          <button type="button" id="btn-launch-match" class="btn-primary btn-lg">
+          <p id="lobby-status-hint" class="lobby-hint-text" hidden></p>
+          <button type="button" id="btn-launch-match" class="btn-primary btn-lg" data-i18n="launchMatchBtn">
             Launch Party Match
           </button>
         </div>
@@ -343,16 +362,16 @@
 
       <!-- ==================== ACT 3 & 4: JEWEL ARENA ==================== -->
       <section id="view-arena" class="screen-view arena-view" hidden>
-        <h1 id="arena-heading" class="visually-hidden" tabindex="-1">
+        <h1 id="arena-heading" class="visually-hidden" tabindex="-1" data-i18n="arenaHeading">
           pomic Game Arena
         </h1>
 
         <div class="arena-topbar">
           <button type="button" id="btn-arena-exit" class="btn-ghost-sm">
-            <svg aria-hidden="true" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+            <svg class="icon-back" aria-hidden="true" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
               <polyline points="15 18 9 12 15 6" />
             </svg>
-            <span>Exit Match</span>
+            <span data-i18n="exitMatchBtn">Exit Match</span>
           </button>
 
           <div class="arena-badges">
@@ -368,6 +387,7 @@
           id="arena-scoreboard"
           class="rivals-strip"
           aria-label="Live scoreboard"
+          data-i18n-aria-label="scoreboardAria"
         ></div>
 
         <!-- Main Theater Stage -->
@@ -387,7 +407,7 @@
                 id="btn-turn-ready"
                 class="btn-primary btn-lg"
               >
-                I’m Ready!
+                <span data-i18n="imReadyBtn">I’m Ready!</span>
                 <span class="btn-key-hint" aria-hidden="true">Space</span>
               </button>
             </div>
@@ -406,6 +426,7 @@
                 type="button"
                 id="btn-skip-trap"
                 class="btn-ghost-sm skip-trap-btn"
+                data-i18n="skipTrapBtn"
                 hidden
               >
                 Skip Emoji Trap
@@ -429,6 +450,7 @@
                   class="jewel-pad red"
                   data-color="red"
                   aria-label="Red circle jewel"
+                  data-i18n-pad-aria="red"
                   disabled
                 >
                   <svg class="jewel-svg" viewBox="0 0 100 100" aria-hidden="true">
@@ -459,6 +481,7 @@
                   class="jewel-pad purple"
                   data-color="purple"
                   aria-label="Purple diamond jewel"
+                  data-i18n-pad-aria="purple"
                   disabled
                 >
                   <svg class="jewel-svg" viewBox="0 0 100 100" aria-hidden="true">
@@ -490,6 +513,7 @@
                   class="jewel-pad green"
                   data-color="green"
                   aria-label="Green triangle jewel"
+                  data-i18n-pad-aria="green"
                   disabled
                 >
                   <svg class="jewel-svg" viewBox="0 0 100 100" aria-hidden="true">
@@ -520,6 +544,7 @@
                   class="jewel-pad blue"
                   data-color="blue"
                   aria-label="Blue square jewel"
+                  data-i18n-pad-aria="blue"
                   disabled
                 >
                   <svg class="jewel-svg" viewBox="0 0 100 100" aria-hidden="true">
@@ -551,6 +576,7 @@
                   class="jewel-pad orange"
                   data-color="orange"
                   aria-label="Orange star jewel"
+                  data-i18n-pad-aria="orange"
                   disabled
                 >
                   <svg class="jewel-svg" viewBox="0 0 100 100" aria-hidden="true">
@@ -579,6 +605,7 @@
                 id="progress-track"
                 class="progress-track"
                 aria-label="Sequence progress"
+                data-i18n-aria-label="progressAria"
               ></div>
 
               <button
@@ -586,6 +613,7 @@
                 id="btn-peek"
                 class="peek-pill-btn"
                 aria-label="Replay sequence (Key P)"
+                data-i18n-aria-label="peekAria"
                 disabled
               >
                 <svg
@@ -602,7 +630,7 @@
                   <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z" />
                   <circle cx="12" cy="12" r="3" />
                 </svg>
-                <span>Peek</span>
+                <span data-i18n="peekLabel">Peek</span>
                 <span id="peek-count" class="peek-badge">1</span>
               </button>
             </div>
@@ -620,16 +648,17 @@
         <div id="podium-grid" class="podium-grid"></div>
 
         <div class="podium-actions">
-          <button type="button" id="btn-rematch" class="btn-primary btn-lg">
+          <button type="button" id="btn-rematch" class="btn-primary btn-lg" data-i18n="rematchBtn">
             Play Rematch
           </button>
-          <button type="button" id="btn-podium-lobby" class="btn-outline btn-lg">
+          <button type="button" id="btn-podium-lobby" class="btn-outline btn-lg" data-i18n="editLobbyBtn">
             Edit Party Lobby
           </button>
-          <button type="button" id="btn-podium-home" class="btn-outline btn-lg">
+          <button type="button" id="btn-podium-home" class="btn-outline btn-lg" data-i18n="homeBtn">
             Home
           </button>
         </div>
+        <p id="podium-wait-note" class="podium-wait-note" hidden></p>
       </section>
     </main>
 
@@ -637,51 +666,52 @@
     <dialog id="help-dialog" closedby="any" aria-labelledby="help-title">
       <div class="dialog-body">
         <div class="dialog-header">
-          <h1 id="help-title">How to Play pomic</h1>
+          <h1 id="help-title" data-i18n="helpTitle">How to Play pomic</h1>
           <button
             type="button"
             class="tool-btn dialog-close-x"
             data-close-dialog
             aria-label="Close rules"
+            data-i18n-aria-label="helpCloseAria"
           >
             ✕
           </button>
         </div>
 
         <ol class="rules-steps">
-          <li>
+          <li data-i18n-html="helpStep1Html">
             <strong>Watch the Glowing Jewels:</strong> Memorize the order of
             colors that light up and chime.
           </li>
-          <li>
+          <li data-i18n-html="helpStep2Html">
             <strong>Ignore the Emoji Decoys:</strong> Sneaky comic emojis pop up
             over different jewels to trick your eyes.
           </li>
-          <li>
-            <strong>Repeat Fast for Bonuses:</strong> Click the jewels (or press
-            keys <kbd>1</kbd> to <kbd>5</kbd>) before the Speed Bonus gauge
-            drains. Press <kbd>P</kbd> to use a <strong>Peek</strong> replay.
+          <li data-i18n-html="helpStep3Html">
+            <strong>Repeat Fast for Bonuses:</strong> Tap the jewels (or press
+            keys <kbd dir="ltr">1</kbd> to <kbd dir="ltr">5</kbd>) before the Speed Bonus gauge
+            drains. Press <kbd dir="ltr">P</kbd> to use a <strong>Peek</strong> replay.
           </li>
         </ol>
 
         <div class="dialog-modes">
           <div class="dialog-mode-box">
-            <strong>Fair Showdown (2 to 4 players)</strong>
-            <p>
+            <strong data-i18n="helpMode1Title">Fair Showdown (2 to 4 players)</strong>
+            <p data-i18n="helpMode1Desc">
               Everyone faces equal-difficulty seeded rounds. Speed bonuses and
               streak multipliers crown the champion.
             </p>
           </div>
           <div class="dialog-mode-box">
-            <strong>Trickster Duel (2 to 4 players)</strong>
-            <p>
+            <strong data-i18n="helpMode2Title">Trickster Duel (2 to 4 players)</strong>
+            <p data-i18n="helpMode2Desc">
               Co-author one growing color chain. Repeat it, add one new color,
               and plant an emoji decoy trap for the next player.
             </p>
           </div>
           <div class="dialog-mode-box">
-            <strong>Room and Seed Code</strong>
-            <p>
+            <strong data-i18n="helpMode3Title">Room and Seed Code</strong>
+            <p data-i18n="helpMode3Desc">
               Share your 4-letter code across browser tabs for live score sync,
               or across any two devices for identical tournament sequences.
             </p>
@@ -693,6 +723,7 @@
             type="button"
             class="btn-primary"
             data-close-dialog
+            data-i18n="helpGotItBtn"
             autofocus
           >
             Got It, Let’s Play!
@@ -701,6 +732,6 @@
       </div>
     </dialog>
 
-    <script type="module" src="./script.js?v=7"></script>
+    <script type="module" src="./script.js?v=12"></script>
   </body>
 </html>

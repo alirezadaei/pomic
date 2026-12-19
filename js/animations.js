@@ -4,13 +4,45 @@ import { COLOR_META, CONFETTI_COLORS, CONFETTI_EMOJIS } from './config.js';
 export const prefersReducedMotion = () =>
   window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+const isCoarsePointer = () =>
+  window.matchMedia('(pointer: coarse)').matches;
+
 export function pickRandom(list, rng = Math.random) {
   return list[Math.floor(rng() * list.length)];
 }
 
+// Cancel any in-flight WAAPI/motion animation on an element before starting a new one.
+// Eliminates rubbery stuttering & frame fighting on iOS Safari during rapid taps.
+const activeAnims = new WeakMap();
+
+function runAnim(el, keyframes, options) {
+  const prev = activeAnims.get(el);
+  if (prev && typeof prev.cancel === 'function') {
+    try {
+      prev.cancel();
+    } catch {
+      // Ignore cancel errors
+    }
+  }
+  const controls = animate(el, keyframes, options);
+  activeAnims.set(el, controls);
+  controls.finished
+    .catch(() => {})
+    .finally(() => {
+      if (activeAnims.get(el) === controls) {
+        activeAnims.delete(el);
+      }
+    });
+  return controls;
+}
+
+const EASE_OUT = [0.22, 1, 0.36, 1];
+const EASE_BOUNCE_SOFT = [0.34, 1.32, 0.64, 1];
+const EASE_BOUNCE = [0.34, 1.52, 0.64, 1];
+
 /**
- * Transitions between main SPA screens using native View Transitions API
- * with mandatory accessibility focus routing after completion.
+ * Silky-smooth screen transitions designed for iOS Safari 120Hz.
+ * Avoids heavy full-page View Transition snapshots that stall over fixed layers on WebKit.
  */
 export function transitionToScreen(applyDomChange, focusTargetEl) {
   const routeFocus = () => {
@@ -19,54 +51,56 @@ export function transitionToScreen(applyDomChange, focusTargetEl) {
     }
   };
 
-  if (!document.startViewTransition || prefersReducedMotion()) {
-    applyDomChange();
-    routeFocus();
-    return;
+  applyDomChange();
+
+  if (!prefersReducedMotion()) {
+    const visibleScreen = document.querySelector('.screen-view:not([hidden])');
+    if (visibleScreen) {
+      runAnim(
+        visibleScreen,
+        { opacity: [0.001, 1], y: [16, 0], scale: [0.985, 1] },
+        { duration: 0.32, ease: EASE_BOUNCE_SOFT }
+      );
+    }
   }
 
-  const transition = document.startViewTransition(() => {
-    applyDomChange();
-  });
-
-  transition.finished.finally(() => {
-    routeFocus();
-  });
+  routeFocus();
 }
 
 export function animateLogoBeat(logoEl) {
   if (!logoEl || prefersReducedMotion()) return;
-  animate(
+  runAnim(
     logoEl,
-    { scale: [1, 1.13, 1], rotate: [0, -5, 5, 0] },
-    { duration: 0.28, ease: [0.22, 1, 0.36, 1] }
+    { scale: [1, 1.18, 0.96, 1], rotate: [0, -6, 6, 0] },
+    { duration: 0.32, ease: EASE_BOUNCE_SOFT }
   );
 }
 
 export function celebrateLogo(logoEl) {
   if (!logoEl || prefersReducedMotion()) return;
-  animate(
+  runAnim(
     logoEl,
-    { scale: [1, 1.25, 1.12, 1], rotate: [0, -15, 14, -6, 0] },
-    { duration: 0.7, ease: [0.22, 1, 0.36, 1] }
+    { scale: [1, 1.28, 0.96, 1.08, 1], rotate: [0, -14, 12, -6, 0] },
+    { duration: 0.62, ease: EASE_BOUNCE_SOFT }
   );
 }
 
 export function animateColorActive(button) {
   if (!button || prefersReducedMotion()) return;
-  animate(
+  // GPU-only cubic-bezier pop — bouncy yet clean on interrupted mobile taps
+  runAnim(
     button,
-    { scale: [1, 1.14, 1.07], y: [0, -6, -3] },
-    { duration: 0.32, ease: [0.22, 1, 0.36, 1] }
+    { scale: [1, 1.16, 1.06], y: [0, -8, -3] },
+    { duration: 0.26, ease: EASE_BOUNCE }
   );
 }
 
 export function animateColorIdle(button) {
   if (!button || prefersReducedMotion()) return;
-  animate(
+  runAnim(
     button,
     { scale: 1, y: 0 },
-    { type: 'spring', stiffness: 340, damping: 24 }
+    { duration: 0.22, ease: EASE_BOUNCE_SOFT }
   );
 }
 
@@ -81,10 +115,10 @@ export function triggerRipple(button, color) {
 
   const controls = animate(
     ring,
-    { scale: [0.94, 1.55], opacity: [0.92, 0] },
-    { duration: 0.54, ease: [0.22, 1, 0.36, 1] }
+    { scale: [0.9, 1.56], opacity: [0.85, 0] },
+    { duration: 0.46, ease: EASE_OUT }
   );
-  controls.finished.then(() => ring.remove());
+  controls.finished.catch(() => {}).finally(() => ring.remove());
 }
 
 export function animateEmojiShow(emojiEl) {
@@ -93,15 +127,15 @@ export function animateEmojiShow(emojiEl) {
     emojiEl.style.opacity = '1';
     return;
   }
-  animate(
+  runAnim(
     emojiEl,
     {
-      y: [18, -10, -4],
-      scale: [0.35, 1.24, 1],
-      rotate: [-14, 12, -4, 0],
+      y: [18, -9, -2],
+      scale: [0.4, 1.24, 0.96, 1],
+      rotate: [-12, 10, -4, 0],
       opacity: [0, 1, 1],
     },
-    { duration: 0.42, ease: [0.22, 1, 0.36, 1] }
+    { duration: 0.4, ease: EASE_BOUNCE }
   );
 }
 
@@ -111,50 +145,48 @@ export function animateEmojiHide(emojiEl) {
     emojiEl.style.opacity = '0';
     return;
   }
-  animate(
+  runAnim(
     emojiEl,
-    { y: 12, scale: 0.45, opacity: 0 },
-    { duration: 0.2, ease: [0.22, 1, 0.36, 1] }
+    { y: 10, scale: 0.42, opacity: 0 },
+    { duration: 0.18, ease: EASE_OUT }
   );
 }
 
 export function animateArenaFeedback(arenaEl, isCorrect) {
   if (!arenaEl || prefersReducedMotion()) return;
   if (isCorrect) {
-    animate(
+    runAnim(
       arenaEl,
-      { y: [0, -8, 2, 0], scale: [1, 1.014, 1] },
-      { duration: 0.58, ease: [0.22, 1, 0.36, 1] }
+      { y: [0, -10, 2, -2, 0], scale: [1, 1.024, 0.992, 1] },
+      { duration: 0.48, ease: EASE_BOUNCE_SOFT }
     );
   } else {
-    animate(
+    runAnim(
       arenaEl,
-      { x: [0, -10, 9, -6, 4, 0] },
-      { duration: 0.48, ease: [0.22, 1, 0.36, 1] }
+      { x: [0, -10, 9, -6, 4, -1, 0] },
+      { duration: 0.42, ease: EASE_OUT }
     );
   }
 }
 
 export function animateProgressNode(nodeEl) {
   if (!nodeEl || prefersReducedMotion()) return;
-  animate(
+  runAnim(
     nodeEl,
-    { scale: [0.6, 1.28, 1] },
-    { duration: 0.3, ease: [0.22, 1, 0.36, 1] }
+    { scale: [0.55, 1.32, 0.94, 1] },
+    { duration: 0.28, ease: EASE_BOUNCE }
   );
 }
 
 export function animateHeartBreak(heartEl) {
   if (!heartEl || prefersReducedMotion()) return;
 
-  // Shatter recoil on the newly cracked heart
-  animate(
+  runAnim(
     heartEl,
-    { scale: [1.45, 0.62, 1.12, 1], rotate: [0, -18, 16, -6, 0] },
-    { duration: 0.52, ease: [0.22, 1, 0.36, 1] }
+    { scale: [1.42, 0.62, 1.14, 0.95, 1], rotate: [0, -16, 14, -6, 0] },
+    { duration: 0.48, ease: EASE_BOUNCE_SOFT }
   );
 
-  // Radial crystal shard explosion + shockwave ring from the heart's center
   const rect = heartEl.getBoundingClientRect();
   if (!rect.width && !rect.height) return;
 
@@ -165,7 +197,6 @@ export function animateHeartBreak(heartEl) {
   layer.className = 'heart-explosion-layer';
   document.body.appendChild(layer);
 
-  // Shockwave ring
   const wave = document.createElement('span');
   wave.className = 'heart-explosion-wave';
   wave.style.left = `${cx}px`;
@@ -174,13 +205,12 @@ export function animateHeartBreak(heartEl) {
 
   animate(
     wave,
-    { scale: [0.4, 2.7], opacity: [0.95, 0] },
-    { duration: 0.48, ease: [0.22, 1, 0.36, 1] }
+    { scale: [0.4, 2.5], opacity: [0.9, 0] },
+    { duration: 0.42, ease: EASE_OUT }
   );
 
-  // Exploding ruby crystal shards & sparks
   const shardColors = ['#ff2e63', '#ff7aa2', '#ffd43b', '#ffffff', '#c41040'];
-  const shardCount = 16;
+  const shardCount = isCoarsePointer() ? 10 : 14;
   const animations = [];
 
   for (let i = 0; i < shardCount; i++) {
@@ -193,7 +223,7 @@ export function animateHeartBreak(heartEl) {
       shard.textContent = i % 8 === 0 ? '💔' : '✦';
     } else {
       shard.style.backgroundColor = shardColors[i % shardColors.length];
-      const size = 5 + Math.random() * 6;
+      const size = 5 + Math.random() * 5;
       shard.style.width = `${size}px`;
       shard.style.height = `${size}px`;
     }
@@ -201,22 +231,22 @@ export function animateHeartBreak(heartEl) {
     layer.appendChild(shard);
 
     const angle = (Math.PI * 2 * i) / shardCount + (Math.random() - 0.5) * 0.35;
-    const dist = 34 + Math.random() * 56;
+    const dist = 28 + Math.random() * 48;
     const dx = Math.cos(angle) * dist;
-    const dy = Math.sin(angle) * dist - 10;
-    const rot = (Math.random() - 0.5) * 520;
-    const dur = 0.52 + Math.random() * 0.24;
+    const dy = Math.sin(angle) * dist - 8;
+    const rot = (Math.random() - 0.5) * 420;
+    const dur = 0.44 + Math.random() * 0.18;
 
     const ctrl = animate(
       shard,
       {
-        x: [0, dx, dx * 1.12],
-        y: [0, dy, dy + 24],
-        scale: [0.6, 1.2, 0.2],
+        x: [0, dx, dx * 1.1],
+        y: [0, dy, dy + 20],
+        scale: [0.6, 1.15, 0.2],
         rotate: [0, rot],
         opacity: [1, 1, 0],
       },
-      { duration: dur, ease: [0.22, 1, 0.36, 1] }
+      { duration: dur, ease: EASE_OUT }
     );
     animations.push(ctrl.finished);
   }
@@ -230,17 +260,24 @@ export function showFloatingDelta(el, text, isPositive = true) {
   el.classList.toggle('plus', isPositive);
   el.classList.toggle('minus', !isPositive);
   if (prefersReducedMotion()) return;
-  animate(
+  runAnim(
     el,
-    { y: [6, -24], scale: [0.85, 1.12, 1], opacity: [0, 1, 1, 0] },
-    { duration: 0.95, ease: [0.22, 1, 0.36, 1] }
+    { y: [10, -26, -22], scale: [0.7, 1.22, 1], opacity: [0, 1, 1, 0] },
+    { duration: 0.9, ease: EASE_BOUNCE_SOFT }
   );
 }
 
 export function launchConfetti(containerEl, count = 34) {
   if (!containerEl || prefersReducedMotion()) return;
 
-  for (let i = 0; i < count; i++) {
+  const actualCount = isCoarsePointer()
+    ? Math.min(count, 20)
+    : count;
+
+  const frag = document.createDocumentFragment();
+  const created = [];
+
+  for (let i = 0; i < actualCount; i++) {
     const piece = document.createElement('span');
     piece.className = 'confetti-piece';
 
@@ -251,33 +288,38 @@ export function launchConfetti(containerEl, count = 34) {
       piece.style.backgroundColor = pickRandom(CONFETTI_COLORS);
       if (i % 2 === 1) {
         piece.style.borderRadius = '999px';
-        piece.style.width = '15px';
+        piece.style.width = '14px';
         piece.style.height = '6px';
       }
     }
 
-    containerEl.appendChild(piece);
+    frag.appendChild(piece);
+    created.push(piece);
+  }
 
+  containerEl.appendChild(frag);
+
+  created.forEach((piece) => {
     const angle = Math.random() * Math.PI * 2;
-    const distance = 110 + Math.random() * 260;
+    const distance = (isCoarsePointer() ? 80 : 110) + Math.random() * (isCoarsePointer() ? 150 : 240);
     const tx = Math.cos(angle) * distance;
-    const ty = Math.sin(angle) * distance - 50;
-    const rot = (Math.random() - 0.5) * 640;
-    const duration = 1.0 + Math.random() * 0.6;
+    const ty = Math.sin(angle) * distance - 40;
+    const rot = (Math.random() - 0.5) * 520;
+    const duration = 0.85 + Math.random() * 0.45;
 
     const controls = animate(
       piece,
       {
         x: [0, tx],
-        y: [0, ty, ty + 48],
-        scale: [0.45, 1.12, 0.85],
+        y: [0, ty, ty + 42],
+        scale: [0.4, 1.18, 0.85],
         rotate: [0, rot],
         opacity: [0, 1, 1, 0],
       },
-      { duration, ease: [0.22, 1, 0.36, 1] }
+      { duration, ease: EASE_OUT }
     );
-    controls.finished.then(() => piece.remove());
-  }
+    controls.finished.catch(() => {}).finally(() => piece.remove());
+  });
 }
 
 /* === Top-layer <dialog> progressive enhancement & exit animation fallback === */
@@ -313,7 +355,7 @@ export async function closeTopLayer(dialog) {
     if (animations.length > 0) {
       await Promise.race([
         Promise.allSettled(animations.map((a) => a.finished)),
-        new Promise((r) => setTimeout(r, 400)),
+        new Promise((r) => setTimeout(r, 320)),
       ]);
     }
     if (!dialog.hasAttribute('data-closing')) return;

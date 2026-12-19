@@ -108,6 +108,7 @@
   --radius-pill: 999px;
 
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-bounce: cubic-bezier(0.34, 1.42, 0.64, 1);
   --dur-micro: 140ms;
   --dur-short: 220ms;
   --dur-long: 340ms;
@@ -149,7 +150,7 @@ body {
   color: var(--ink-on-accent);
 }
 
-/* Subtle dot-grid canvas */
+/* Subtle dot-grid canvas (GPU-friendly, no heavy full-screen mask pass on Safari) */
 .bg-grid {
   position: fixed;
   inset: 0;
@@ -157,25 +158,32 @@ body {
   z-index: 0;
   background-image: radial-gradient(var(--bg-grid-dot) 1px, transparent 1px);
   background-size: 28px 28px;
-  mask-image: radial-gradient(circle at 50% 42%, var(--ink-on-accent) 24%, transparent 80%);
+  opacity: 0.72;
+  contain: strict;
+  transform: translate3d(0, 0, 0);
 }
 
-/* Reactive stage aura */
+/* Reactive stage aura (pure soft radial-gradient — zero filter:blur tile thrashing on iOS Safari) */
 .ambient-aura {
   --aura-active: var(--brand-aura);
   position: fixed;
   left: 50%;
   top: 48%;
-  translate: -50% -50%;
-  width: min(760px, 96%);
-  height: min(760px, 96%);
+  width: min(760px, 118vw);
+  height: min(760px, 118vw);
   border-radius: 50%;
-  background: radial-gradient(circle, var(--aura-active) 0%, transparent 66%);
-  filter: blur(56px);
-  opacity: 0.45;
+  background: radial-gradient(
+    circle,
+    var(--aura-active) 0%,
+    rgba(16, 11, 25, 0) 68%
+  );
+  opacity: 0.52;
   pointer-events: none;
   z-index: 0;
-  transition: background var(--dur-long) var(--ease-out);
+  contain: strict;
+  transform: translate3d(-50%, -50%, 0);
+  will-change: opacity;
+  transition: opacity var(--dur-long) var(--ease-out);
 }
 
 /* Confetti */
@@ -251,12 +259,15 @@ h2 {
   width: 100%;
   max-width: 980px;
   margin: 0 auto;
-  padding: 0.85rem 1.4rem 0.4rem;
+  padding:
+    calc(0.75rem + env(safe-area-inset-top))
+    calc(1.4rem + env(safe-area-inset-right))
+    0.4rem
+    calc(1.4rem + env(safe-area-inset-left));
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 1rem;
-  view-transition-name: top-nav;
+  gap: 0.75rem;
 }
 
 .brand-button {
@@ -270,7 +281,7 @@ h2 {
   cursor: pointer;
   padding: 0.25rem 0.5rem 0.25rem 0.25rem;
   border-radius: var(--radius-pill);
-  transition: transform var(--dur-micro) var(--ease-out);
+  transition: transform var(--dur-short) var(--ease-bounce);
 }
 
 .brand-button:active {
@@ -321,6 +332,10 @@ h2 {
   font-weight: 700;
   white-space: nowrap;
   cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+  -webkit-user-select: none;
   transition:
     background-color var(--dur-short) var(--ease-out),
     border-color var(--dur-short) var(--ease-out),
@@ -365,7 +380,11 @@ h2 {
   width: 100%;
   max-width: 980px;
   margin: 0 auto;
-  padding: 0.65rem 1.4rem 1.8rem;
+  padding:
+    0.65rem
+    calc(1.4rem + env(safe-area-inset-right))
+    calc(1.8rem + env(safe-area-inset-bottom))
+    calc(1.4rem + env(safe-area-inset-left));
   display: flex;
   flex-direction: column;
   justify-content: center;
@@ -389,6 +408,10 @@ h2 {
   justify-content: center;
   gap: 0.5rem;
   border-radius: var(--radius-md);
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+  -webkit-user-select: none;
   transition:
     background-color var(--dur-short) var(--ease-out),
     border-color var(--dur-short) var(--ease-out),
@@ -544,7 +567,9 @@ h2 {
 }
 
 @keyframes gem-float {
-  50% { transform: translateY(-4px); }
+  0%, 100% { transform: translateY(0) scale(1); }
+  45% { transform: translateY(-7px) scale(1.06); }
+  75% { transform: translateY(1px) scale(0.98); }
 }
 
 .hero-title {
@@ -873,7 +898,7 @@ h2 {
 .avatar-cycle-hint {
   position: absolute;
   bottom: -4px;
-  right: -4px;
+  inset-inline-end: -4px;
   width: 20px;
   height: 20px;
   border-radius: 50%;
@@ -887,12 +912,76 @@ h2 {
 }
 
 .slot-tag {
-  font-size: 0.82rem;
+  font-size: 0.8rem;
   font-weight: 700;
   color: var(--text-secondary);
   background: var(--surface-subtle);
-  padding: 0.16rem 0.6rem;
+  padding: 0.16rem 0.55rem;
   border-radius: var(--radius-xs);
+}
+
+.seat-badge {
+  font-size: 0.72rem;
+  font-weight: 800;
+  padding: 0.14rem 0.5rem;
+  border-radius: var(--radius-xs);
+  background: var(--surface-subtle);
+  color: var(--text-muted);
+}
+
+.seat-badge.is-online {
+  background: var(--emerald-surface);
+  border: 1px solid var(--emerald-border);
+  color: var(--emerald-tint);
+}
+
+.seat-badge.is-offline {
+  background: var(--amber-surface);
+  border: 1px solid var(--amber-border);
+  color: var(--amber-tint);
+}
+
+.seat-badge.is-you {
+  background: var(--violet-surface);
+  border: 1px solid var(--violet-border);
+  color: var(--violet-tint);
+}
+
+.roster-slot-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.lobby-hint-text {
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: var(--text-secondary);
+  text-align: center;
+}
+
+.podium-wait-note {
+  font-size: 0.92rem;
+  color: var(--text-secondary);
+  text-align: center;
+}
+
+.podium-wait-note[hidden],
+.lobby-hint-text[hidden],
+.room-ticket-actions [hidden] {
+  display: none;
+}
+
+.roster-card input:disabled {
+  opacity: 0.72;
+  cursor: default;
+}
+
+.radio-card input:disabled + .radio-card-label,
+.pill-radio input:disabled + label {
+  opacity: 0.72;
+  cursor: default;
 }
 
 .roster-remove-btn {
@@ -1324,7 +1413,7 @@ h2 {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  will-change: transform;
+  transform: translate3d(0, 0, 0);
 }
 
 .rival-card.is-solo .heart-jewel {
@@ -1340,9 +1429,7 @@ h2 {
 }
 
 .heart-jewel.is-alive {
-  filter:
-    drop-shadow(0 0 8px var(--brand-glow-strong))
-    drop-shadow(0 3px 5px var(--shadow-md));
+  filter: drop-shadow(0 2px 6px var(--brand-glow));
 }
 
 .heart-jewel.is-lost {
@@ -1384,12 +1471,13 @@ h2 {
 .rival-delta {
   position: absolute;
   top: -12px;
-  right: 0;
+  inset-inline-end: 0;
   font-size: 0.9rem;
   font-weight: 900;
   white-space: nowrap;
   opacity: 0;
   pointer-events: none;
+  transform: translate3d(0, 0, 0);
 }
 
 .rival-delta.plus { color: var(--emerald-bright); }
@@ -1554,7 +1642,7 @@ h2 {
   will-change: transform;
 }
 
-/* === 5 Standalone Faceted Jewels === */
+/* === 5 Standalone Faceted Jewels (120Hz GPU-only glow halo) === */
 .launchpad-row {
   margin: 2.3rem 0 0.8rem;
   width: 100%;
@@ -1568,6 +1656,8 @@ h2 {
   position: relative;
   display: flex;
   justify-content: center;
+  touch-action: manipulation;
+  -webkit-touch-callout: none;
 }
 
 .jewel-pad {
@@ -1584,19 +1674,42 @@ h2 {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  filter: drop-shadow(0 12px 18px var(--shadow-lg));
-  will-change: transform, filter;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  transform: translate3d(0, 0, 0);
+  will-change: transform;
+  /* Note: No CSS transform transition here — Motion owns transform cleanly so iOS Safari never fights! */
+}
+
+/* Soft GPU-composited glow halo behind each jewel — animates opacity/scale at locked 120fps */
+.jewel-pad::before {
+  content: '';
+  position: absolute;
+  inset: -18%;
+  border-radius: 50%;
+  background: radial-gradient(circle, var(--pad-glow) 0%, transparent 66%);
+  opacity: 0;
+  transform: scale(0.84) translate3d(0, 0, 0);
+  pointer-events: none;
+  z-index: 0;
+  will-change: transform, opacity;
   transition:
-    filter var(--dur-micro) var(--ease-out),
-    transform var(--dur-micro) var(--ease-out);
+    opacity 150ms var(--ease-out),
+    transform 150ms var(--ease-out);
 }
 
 .jewel-svg {
+  position: relative;
+  z-index: 1;
   width: 100%;
   height: 100%;
   display: block;
   overflow: visible;
   pointer-events: none;
+  transition: opacity 150ms var(--ease-out);
 }
 
 .jewel-pad.red { --pad-glow: var(--brand-glow-strong); }
@@ -1605,25 +1718,22 @@ h2 {
 .jewel-pad.blue { --pad-glow: var(--azure-glow); }
 .jewel-pad.orange { --pad-glow: var(--amber-glow); }
 
-.jewel-pad:hover:not(:disabled) {
-  filter:
-    brightness(1.1)
-    drop-shadow(0 0 22px var(--pad-glow))
-    drop-shadow(0 14px 20px var(--shadow-md));
+@media (hover: hover) {
+  .jewel-pad:hover:not(:disabled)::before {
+    opacity: 0.65;
+    transform: scale(1) translate3d(0, 0, 0);
+  }
 }
 
-.jewel-pad.active {
-  filter:
-    brightness(1.24)
-    drop-shadow(0 0 34px var(--pad-glow))
-    drop-shadow(0 0 14px var(--border-bright));
+.jewel-pad.active::before {
+  opacity: 0.96;
+  transform: scale(1.18) translate3d(0, 0, 0);
 }
 
-.jewel-pad.missed-target {
-  filter:
-    brightness(1.14)
-    drop-shadow(0 0 8px var(--gold))
-    drop-shadow(0 0 26px var(--gold-glow));
+.jewel-pad.missed-target::before {
+  background: radial-gradient(circle, var(--gold-glow) 0%, transparent 68%);
+  opacity: 0.98;
+  transform: scale(1.22) translate3d(0, 0, 0);
 }
 
 .jewel-pad:disabled {
@@ -1636,22 +1746,25 @@ h2 {
   border-radius: 50%;
   border: 3px solid var(--ink-on-accent);
   pointer-events: none;
+  z-index: 2;
   will-change: transform, opacity;
 }
 
-/* Comic-Bubble Distraction Emoji */
+/* Comic-Bubble Distraction Emoji (centered via margin-inline:auto so Motion transform never fights translate) */
 .pad-emoji {
   position: absolute;
   top: -54px;
-  left: 50%;
-  translate: -50% 0;
+  left: 0;
+  right: 0;
+  margin-inline: auto;
+  width: fit-content;
   min-width: 48px;
   height: 46px;
   padding: 0 0.45rem;
   border-radius: var(--radius-md);
   background: var(--emoji-bubble-bg);
   border: 2px solid var(--emoji-bubble-bg);
-  box-shadow: 0 10px 22px var(--shadow-lg);
+  box-shadow: 0 8px 18px var(--shadow-lg);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1659,6 +1772,7 @@ h2 {
   z-index: 12;
   opacity: 0;
   pointer-events: none;
+  transform: translate3d(0, 0, 0);
   will-change: transform, opacity;
 }
 
@@ -1667,11 +1781,11 @@ h2 {
   position: absolute;
   bottom: -6px;
   left: 50%;
-  translate: -50% 0;
+  margin-left: -5.5px;
   width: 11px;
   height: 11px;
   background: var(--emoji-bubble-bg);
-  rotate: 45deg;
+  transform: rotate(45deg);
   border-radius: 2px;
 }
 
@@ -1912,14 +2026,14 @@ dialog {
   color: var(--text-primary);
   opacity: 0;
   transition-property: opacity, transform, display, overlay;
-  transition-duration: 0.24s;
-  transition-timing-function: var(--ease-out);
+  transition-duration: 0.3s;
+  transition-timing-function: var(--ease-bounce);
   transition-behavior: allow-discrete;
 }
 
 @media (prefers-reduced-motion: no-preference) {
   dialog {
-    transform: scale(0.94) translateY(8px);
+    transform: scale(0.9) translateY(14px);
   }
 }
 
@@ -2043,10 +2157,82 @@ kbd {
   font-weight: 800;
 }
 
+/* === Language Toggle Button === */
+.lang-toggle-btn {
+  min-inline-size: 3.1rem;
+  font-weight: 800;
+  color: var(--gold-tint);
+  border-color: var(--gold-border);
+  background: var(--gold-surface);
+}
+
+.lang-toggle-btn:hover {
+  background: var(--gold-surface-hover);
+  border-color: var(--gold-border-strong);
+}
+
+/* === Persian / RTL Support === */
+html[dir='rtl'] body {
+  line-height: 1.62;
+  letter-spacing: 0;
+}
+
+html[dir='rtl'] .hero-title,
+html[dir='rtl'] .brand-wordmark,
+html[dir='rtl'] h1,
+html[dir='rtl'] h2,
+html[dir='rtl'] .prompt-headline,
+html[dir='rtl'] .ticket-code,
+html[dir='rtl'] .code-input-row input {
+  letter-spacing: 0;
+}
+
+html[dir='rtl'] .hero-title {
+  line-height: 1.28;
+}
+
+html[dir='rtl'] .brand-wordmark,
+html[dir='rtl'] .ticket-code,
+html[dir='rtl'] .code-input-row input,
+html[dir='rtl'] kbd {
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+
+html[dir='rtl'] .icon-back {
+  transform: scaleX(-1);
+}
+
+html[dir='rtl'] .timer-fill {
+  transform-origin: right center;
+}
+
+html[dir='rtl'] .brand-button {
+  padding: 0.25rem 0.25rem 0.25rem 0.5rem;
+}
+
+html[dir='rtl'] .avatar-picker-btn {
+  flex-shrink: 0;
+}
+
 /* ==================== RESPONSIVE & FORCED COLORS ==================== */
 @media (max-width: 700px) {
   .app-header {
-    padding: 0.85rem 1rem 0.4rem;
+    padding:
+      calc(0.7rem + env(safe-area-inset-top))
+      calc(0.95rem + env(safe-area-inset-right))
+      0.35rem
+      calc(0.95rem + env(safe-area-inset-left));
+    gap: 0.5rem;
+  }
+
+  .brand-wordmark {
+    font-size: 1.45rem;
+  }
+
+  .brand-logo {
+    width: 36px;
+    height: 36px;
   }
 
   .brand-tag,
@@ -2054,49 +2240,214 @@ kbd {
     display: none;
   }
 
+  .header-tools {
+    gap: 0.35rem;
+  }
+
   .tool-btn {
-    padding: 0.35rem;
+    padding: 0.35rem 0.6rem;
+    min-block-size: 42px;
+    min-inline-size: 42px;
+  }
+
+  .lang-toggle-btn {
+    padding: 0.35rem 0.7rem;
+    font-size: 0.86rem;
   }
 
   .app-shell {
-    padding: 0.75rem 1rem 2rem;
+    padding:
+      0.5rem
+      calc(0.95rem + env(safe-area-inset-right))
+      calc(1.5rem + env(safe-area-inset-bottom))
+      calc(0.95rem + env(safe-area-inset-left));
+    justify-content: flex-start;
+  }
+
+  .home-view {
+    gap: 1rem;
+    padding-top: 0.35rem;
+  }
+
+  .hero-title {
+    font-size: clamp(1.72rem, 7.2vw, 2.25rem);
+  }
+
+  .hero-lead {
+    font-size: 0.96rem;
   }
 
   .hub-bento {
     grid-template-columns: minmax(0, 1fr);
+    gap: 0.85rem;
   }
 
-  .arena-stage-card {
-    padding: 1.5rem 0.9rem 1.4rem;
+  .bento-card {
+    padding: 1.05rem 1.15rem;
     border-radius: var(--radius-lg);
   }
 
-  .launchpad-row {
+  .bento-card .btn-lg {
+    width: 100%;
+  }
+
+  .lobby-header-card {
+    padding: 1rem 1.1rem;
+    border-radius: var(--radius-lg);
+  }
+
+  .room-ticket {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .roster-grid-wrap {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .lobby-footer {
+    flex-direction: column-reverse;
+    align-items: stretch;
+  }
+
+  .lobby-footer .btn-primary,
+  .lobby-footer .btn-outline {
+    width: 100%;
+  }
+
+  .arena-topbar {
     gap: 0.5rem;
-    margin: 2rem 0 0.5rem;
+  }
+
+  .rivals-strip {
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 0.55rem;
+  }
+
+  .rival-card {
+    padding: 0.65rem 0.78rem;
+    gap: 0.55rem;
+  }
+
+  .rival-card.is-solo {
+    padding: 0.7rem 0.9rem;
+    gap: 0.45rem;
+  }
+
+  .solo-player-left {
+    gap: 0.45rem;
+  }
+
+  .rival-card.is-solo .rival-avatar {
+    font-size: 1.65rem;
+  }
+
+  .solo-best-label {
+    font-size: 0.78rem;
+  }
+
+  .solo-best-value {
+    font-size: 1.15rem;
+  }
+
+  .rival-score {
+    font-size: 1.25rem;
+  }
+
+  .arena-stage-card {
+    padding: 1.35rem 0.85rem 1.3rem;
+    border-radius: var(--radius-lg);
+  }
+
+  .prompt-banner {
+    min-block-size: 3.5rem;
+    padding: 0.4rem 0.6rem;
+  }
+
+  .prompt-headline {
+    font-size: clamp(1.1rem, 4.6vw, 1.35rem);
+  }
+
+  .prompt-subline {
+    font-size: 0.88rem;
+  }
+
+  .launchpad-row {
+    gap: 0.75rem;
+    margin: 2rem 0 0.75rem;
   }
 
   .jewel-pad {
-    width: 60px;
-    height: 60px;
+    width: 64px;
+    height: 64px;
   }
 
   .rival-card.is-solo .heart-jewel {
-    width: 26px;
-    height: 26px;
+    width: 24px;
+    height: 24px;
   }
 
   .heart-jewel {
-    width: 20px;
-    height: 20px;
+    width: 19px;
+    height: 19px;
+  }
+
+  .pad-emoji {
+    top: -44px;
+    min-width: 40px;
+    height: 36px;
+    font-size: 1.32rem;
+    border-radius: var(--radius-sm);
+  }
+
+  .podium-actions {
+    width: 100%;
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .podium-actions .btn-lg {
+    width: 100%;
+  }
+
+  dialog {
+    width: min(540px, calc(100% - 1.25rem));
+    max-height: calc(100dvh - 1.5rem - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .dialog-body {
+    padding: 1.2rem;
+  }
+}
+
+/* iPhone 16 & compact phones: comfy 3-top / 2-bottom big-thumb jewel cluster */
+@media (max-width: 520px) {
+  .launchpad-row {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    row-gap: 3.1rem;
+    column-gap: clamp(0.9rem, 5vw, 1.6rem);
+    max-width: 330px;
+    margin: 2.8rem auto 0.9rem;
+  }
+
+  .pad-slot {
+    flex: 0 0 auto;
+  }
+
+  .jewel-pad {
+    width: clamp(74px, 22vw, 90px);
+    height: clamp(74px, 22vw, 90px);
   }
 
   .pad-emoji {
     top: -46px;
-    min-width: 38px;
-    height: 36px;
-    font-size: 1.3rem;
-    border-radius: var(--radius-sm);
+    min-width: 44px;
+    height: 38px;
+    font-size: 1.45rem;
   }
 }
 
@@ -2105,6 +2456,10 @@ kbd {
   .roster-remove-btn {
     min-block-size: 44px;
     min-inline-size: 44px;
+  }
+
+  .btn-key-hint {
+    display: none;
   }
 }
 
@@ -2117,6 +2472,7 @@ kbd {
   .btn-ghost-sm,
   .avatar-picker-btn,
   .jewel-pad,
+  .jewel-pad::before,
   .step-node,
   .peek-pill-btn {
     transition-duration: 0.01s;
