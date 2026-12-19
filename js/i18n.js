@@ -53,6 +53,10 @@ export const TRANSLATIONS = {
     createPartyBtn: 'Create Party Lobby',
     soloChip: '1 player',
     bestLabel: 'Best',
+    resetBestBtn: 'Reset',
+    resetBestConfirm: 'Sure?',
+    resetBestDone: 'Reset ✓',
+    resetBestAria: 'Reset best score',
     soloTitle: 'Solo Arcade',
     soloDesc:
       'Three hearts, rising speeds, combo multipliers, and earnable Peek replays. How high can you climb?',
@@ -297,6 +301,10 @@ export const TRANSLATIONS = {
     createPartyBtn: 'ساخت لابی دورهمی',
     soloChip: 'تک‌نفره',
     bestLabel: 'رکورد',
+    resetBestBtn: 'صفر کن',
+    resetBestConfirm: 'مطمئنی؟',
+    resetBestDone: 'صفر شد ✓',
+    resetBestAria: 'صفر کردن رکورد تک‌نفره',
     soloTitle: 'چالش تک‌نفره',
     soloDesc:
       'سه تا جون، سرعتی که هی تندتر می‌شه و فرصتِ یه نگاه دوباره! ببینیم تا کجا دووم میاری؟',

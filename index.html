@@ -9,7 +9,7 @@
       content="pomic is a multiplayer color memory and emoji mind-games arcade for 1 to 4 players with seeded room codes, Fair Showdown, and Trickster Duel."
     />
     <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
-    <link rel="stylesheet" href="./styles.css?v=11" />
+    <link rel="stylesheet" href="./styles.css?v=12" />
     <title>pomic: Multiplayer Color Memory &amp; Emoji Mind-Games</title>
   </head>
   <body>
@@ -154,9 +154,21 @@
           <article class="bento-card solo-card">
             <div class="bento-top">
               <span class="pill-chip solo-chip" data-i18n="soloChip">1 player</span>
-              <span class="best-score-chip">
-                <span data-i18n="bestLabel">Best</span> <strong id="home-solo-best">0</strong>
-              </span>
+              <div class="best-score-group">
+                <span class="best-score-chip">
+                  <span data-i18n="bestLabel">Best</span> <strong id="home-solo-best">0</strong>
+                </span>
+                <button
+                  type="button"
+                  id="btn-reset-best"
+                  class="btn-reset-best"
+                  aria-label="Reset best score"
+                  data-i18n="resetBestBtn"
+                  data-i18n-aria-label="resetBestAria"
+                >
+                  Reset
+                </button>
+              </div>
             </div>
 
             <div class="bento-copy">
@@ -732,6 +744,6 @@
       </div>
     </dialog>
 
-    <script type="module" src="./script.js?v=12"></script>
+    <script type="module" src="./script.js?v=13"></script>
   </body>
 </html>

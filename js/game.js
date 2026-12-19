@@ -20,7 +20,7 @@ import {
   saveLang,
   t,
   toLocaleDigits,
-} from './i18n.js?v=3';
+} from './i18n.js?v=4';
 import {
   animateArenaFeedback,
   animateColorActive,
@@ -62,6 +62,15 @@ function loadSoloBest() {
 function saveSoloBest(score) {
   try {
     localStorage.setItem(STORAGE_KEYS.soloBest, String(score));
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+function clearSoloBest() {
+  try {
+    localStorage.removeItem(STORAGE_KEYS.soloBest);
+    localStorage.removeItem(STORAGE_KEYS.legacyBest);
   } catch {
     // Ignore storage errors
   }
@@ -856,11 +865,42 @@ export function createPomicApp(elements) {
     }
   }
 
+  let resetBestTimer = null;
+  let resetBestState = 'idle'; // 'idle' | 'confirm' | 'done'
+
+  function syncResetBestButton() {
+    if (!elements.resetBestBtn) return;
+    if (resetBestState === 'confirm') {
+      elements.resetBestBtn.textContent = tr('resetBestConfirm');
+      elements.resetBestBtn.classList.add('is-confirming');
+      elements.resetBestBtn.classList.remove('is-reset-done');
+      elements.resetBestBtn.disabled = false;
+    } else if (resetBestState === 'done') {
+      elements.resetBestBtn.textContent = tr('resetBestDone');
+      elements.resetBestBtn.classList.remove('is-confirming');
+      elements.resetBestBtn.classList.add('is-reset-done');
+      elements.resetBestBtn.disabled = true;
+    } else {
+      elements.resetBestBtn.textContent = tr('resetBestBtn');
+      elements.resetBestBtn.classList.remove('is-confirming', 'is-reset-done');
+      elements.resetBestBtn.disabled = state.soloBest <= 0;
+    }
+  }
+
+  function clearResetBestTimer() {
+    if (resetBestTimer) {
+      clearTimeout(resetBestTimer);
+      resetBestTimer = null;
+    }
+    resetBestState = 'idle';
+  }
+
   // === Home Rendering ===
   function renderHome() {
     if (elements.homeSoloBest) {
       elements.homeSoloBest.textContent = num(state.soloBest);
     }
+    syncResetBestButton();
     if (elements.joinCodeInput) {
       elements.joinCodeInput.value = '';
     }
@@ -2286,9 +2326,48 @@ export function createPomicApp(elements) {
 
   elements.goSoloBtn.addEventListener('click', () => {
     sound.playUiTap();
+    clearResetBestTimer();
     leavePartyIfActive();
     startMatch('solo');
   });
+
+  if (elements.resetBestBtn) {
+    elements.resetBestBtn.addEventListener('click', () => {
+      if (resetBestState === 'done' || state.soloBest <= 0) return;
+
+      if (resetBestState !== 'confirm') {
+        sound.playUiTap();
+        resetBestState = 'confirm';
+        syncResetBestButton();
+        if (resetBestTimer) clearTimeout(resetBestTimer);
+        resetBestTimer = setTimeout(() => {
+          resetBestState = 'idle';
+          resetBestTimer = null;
+          syncResetBestButton();
+        }, 3000);
+        return;
+      }
+
+      if (resetBestTimer) {
+        clearTimeout(resetBestTimer);
+        resetBestTimer = null;
+      }
+      state.soloBest = 0;
+      state.beatSoloBest = false;
+      clearSoloBest();
+      sound.playUiTap();
+      if (elements.homeSoloBest) {
+        elements.homeSoloBest.textContent = num(0);
+      }
+      resetBestState = 'done';
+      syncResetBestButton();
+      resetBestTimer = setTimeout(() => {
+        resetBestState = 'idle';
+        resetBestTimer = null;
+        syncResetBestButton();
+      }, 1400);
+    });
+  }
 
   elements.joinCodeForm.addEventListener('submit', (e) => {
     e.preventDefault();

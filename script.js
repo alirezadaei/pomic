@@ -1,4 +1,4 @@
-import { createPomicApp } from './js/game.js?v=12';
+import { createPomicApp } from './js/game.js?v=13';
 
 document.addEventListener('DOMContentLoaded', () => {
   const elements = {
@@ -23,6 +23,7 @@ document.addEventListener('DOMContentLoaded', () => {
     // Home
     homeHeading: document.querySelector('#home-heading'),
     homeSoloBest: document.querySelector('#home-solo-best'),
+    resetBestBtn: document.querySelector('#btn-reset-best'),
     goPartyBtn: document.querySelector('#btn-go-party'),
     goSoloBtn: document.querySelector('#btn-go-solo'),
     joinCodeForm: document.querySelector('#join-code-form'),
